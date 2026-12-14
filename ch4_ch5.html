@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SerDes Open Lab · CH.4 傳輸線 & CH.5 SerDes 實戰</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    input[type="range"].big-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.28);
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"].big-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #38BDF8;
+      border: 3px solid #0F172A;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      cursor: grab;
+    }
+    input[type="range"].big-slider::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #38BDF8;
+      border: 3px solid #0F172A;
+      cursor: grab;
+    }
+  </style>
+
+  <style>
+    :root {
+      --background: #0B1220;
+      --card: #111B2E;
+      --secondary: #1A2742;
+      --border: rgba(148, 163, 184, 0.22);
+      --foreground: #F1F5F9;
+      --muted-foreground: #94A3B8;
+      --secondary-foreground: #E2E8F0;
+    }
+    html.light {
+      --background: #F4F7FA;
+      --card: #FFFFFF;
+      --secondary: #E8EEF5;
+      --border: #D4DFEC;
+      --foreground: #0F172A;
+      --muted-foreground: #475569;
+      --secondary-foreground: #1E293B;
+    }
+  </style>
+  <script>
+    window.addEventListener("message", (e) => {
+      if (e.data && e.data.theme) {
+        document.documentElement.classList.toggle("light", e.data.theme === "light");
+      }
+    });
+    if (localStorage.getItem("serdes_lab_theme") === "light") {
+      document.documentElement.classList.add("light");
+    }
+  </script>
+
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+
+  <!-- Top HUD -->
+  <header class="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--background)]/95 backdrop-blur">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="font-mono text-xs font-bold px-2 py-1 rounded bg-[var(--foreground)] text-[var(--background)] tracking-wider">SERDES LAB</span>
+        <span class="font-bold text-sm sm:text-base tracking-tight">CH.04 傳輸線 & CH.05 SerDes 實戰</span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3 text-xs font-mono">
+        <div class="flex items-center gap-2">
+          <span class="text-[var(--muted-foreground)]">預估 25m</span>
+          <span class="text-[var(--muted-foreground)]">|</span>
+          <span id="hud-timer" class="font-bold text-sky-400">00:00</span>
+          <button id="btn-start-timer" type="button" onclick="startQuestTimer()" class="px-2.5 py-1 rounded-md bg-sky-500 text-slate-950 font-sans font-bold text-xs cursor-pointer hover:bg-sky-400 transition">開始闖關</button>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="text-[var(--muted-foreground)]">XP</span>
+          <span id="hud-xp" class="font-bold text-amber-500">0</span>
+        </div>
+        <button id="btn-dex" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-sans font-semibold transition cursor-pointer">
+          圖鑑 (<span id="hud-cards">0</span>/6)
+        </button>
+        <button id="btn-reset" type="button" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-sans cursor-pointer">
+          重玩
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-6 space-y-5">
+
+    <!-- World Map -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+        <span class="text-xs font-mono uppercase tracking-wider text-[var(--muted-foreground)]">World 4 & 5 · 高速傳輸線與 SerDes 完整鏈路</span>
+        <span class="text-xs text-[var(--muted-foreground)]">實作調校 ＋ 直覺確認 ＝ 解鎖下一關</span>
+      </div>
+      <div id="world-map" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 items-center"></div>
+    </section>
+
+    <!-- Active Workbench -->
+    <section id="workbench" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 sm:p-6"></section>
+
+  </main>
+
+  <!-- Card Deck Modal -->
+  <div id="dex-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div class="bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded-xl max-w-lg w-full p-5 shadow-2xl max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-[var(--border)] pb-3 mb-4">
+        <div>
+          <div class="text-xs font-mono text-[var(--muted-foreground)]">FIELD MANUAL</div>
+          <h2 id="dex-title" class="text-base font-bold">名詞圖解字卡收藏</h2>
+        </div>
+        <button id="dex-close" type="button" class="text-xs px-2.5 py-1 rounded border border-[var(--border)] cursor-pointer">關閉</button>
+      </div>
+      <div id="dex-body" class="space-y-3 text-sm"></div>
+    </div>
+  </div>
+
+  <script>
+    const CARDS = {
+      term: {
+        name: "50Ω 終端匹配與反射",
+        tag: "4-1 解鎖",
+        metaphor: "高速訊號像水道裡的水波。如果水道末端突然堵死或太寬，水波會撞牆反彈回來干擾後面的波；裝上剛好匹配的消波塊（50Ω 電阻），波就能被完整吸收。",
+        real: "幾乎所有高速 SerDes 的 TX 與 RX 腳位旁，都會看到 50Ω 終端匹配電阻（差動為 100Ω）。"
+      },
+      isi: {
+        name: "碼間干擾 (ISI)",
+        tag: "4-2 解鎖",
+        metaphor: "在回音很大的大禮堂講話太快，上一個字的尾音還沒散，下一個字就疊上來，最後聽眾只聽到一團糊掉的聲音。",
+        real: "通道損耗讓一個 bit 的脈衝拖出長尾巴，蓋到下一個 bit 身上，這就是眼圖閉合的主因。"
+      },
+      ffe: {
+        name: "TX FFE（前饋等化器）",
+        tag: "5-1 解鎖",
+        metaphor: "知道禮堂有回音，講話的人在發音後立刻補一個「反向抵銷波」，讓尾音在到達聽眾耳朵時剛好歸零。",
+        real: "TX Driver 被切成 Main Tap 與 Post-tap 並聯，透過減去前一個 bit 的比例來預先消除 ISI。"
+      },
+      ctle: {
+        name: "RX CTLE（連續時間線性等化器）",
+        tag: "5-2 解鎖",
+        metaphor: "在差動對底下並聯一組電阻 R 與電容 C：低頻乖乖走電阻（放大少），高頻直接抄電容的捷徑（放大多），把被通道吃掉的高頻拉回來。",
+        real: "在 RX 第一級看到差動對底下並聯 RC，是實務上常見的 CTLE 架構之一。"
+      },
+      cdr: {
+        name: "CDR（時脈資料回復）",
+        tag: "5-3 解鎖",
+        metaphor: "沒有指揮家（獨立時脈線），樂手靠聽前奏的節拍自己抓出速度，並把每一次落拍精準對在最清楚的瞬間。",
+        real: "鎖在眼圖正中央是理想目標；實務上 Bang-Bang CDR 是靠訊號邊緣的 Early/Late 判斷持續來回微調，並讓資料取樣點避開抖動（Jitter）最大的邊緣以降低 BER。"
+      },
+      pam4: {
+        name: "ADC-based PAM4 SerDes",
+        tag: "5-4 解鎖",
+        metaphor: "原本一次只比「高/低」2 種手勢（NRZ），現在改成比 4 種高度（00/01/10/11），同時間傳兩倍資料，但因為手勢間距變超小，改用高速攝影機（ADC）拍下來交給電腦（DSP）算。",
+        real: "目前 112G / 224G 世代的主流架構之一（仍需搭配 RS-FEC 前向錯誤更正），眼圖會看到 3 個垂直疊加的小眼睛。"
+      }      ,
+      dfe: {
+        name: "DFE（決策回饋等化器）",
+        tag: "進階補充",
+        metaphor: "把「剛判完是 0 還是 1 的乾淨結果」乘上權重回扣，直接抵銷下一個 bit 的殘影。",
+        real: "關鍵優勢：CTLE 會連同高頻雜訊一起放大，而 DFE 因為是用判定後的乾淨數位結果回扣，不會放大雜訊！"
+      },
+      jitter_ber: {
+        name: "抖動 (Jitter) 與誤碼率 (BER)",
+        tag: "進階補充",
+        metaphor: "抖動是訊號邊緣左右晃動的程度（分隨機 RJ 與確定性 DJ）；BER 則是每傳 10¹² 或 10¹⁵ 個 bit 允許出錯幾次。",
+        real: "CDR 取樣點必須避開抖動最大的跳變邊緣、停在眼圖中央，才能把 BER 壓在系統規格（如 1e-12）以下。"
+      },
+      fec: {
+        name: "RS-FEC（前向錯誤更正）",
+        tag: "進階補充",
+        metaphor: "寄信時多附幾行「檢查碼」，就算路途中有幾個字糊掉讀錯，收件人也能靠數學自動把錯字救回來。",
+        real: "112G / 224G PAM4 訊噪比吃緊，類比＋DSP 硬解完後通常仍需仰賴 RS-FEC 才能達到極低誤碼率。"
+      }
+    };
+
+    const STAGES = [
+      {
+        id: 0,
+        code: "4-1",
+        name: "50Ω 終端匹配",
+        cardId: "term",
+        xp: 140,
+        brief: "這條 PCB 傳輸線的特性阻抗是 Z0 = 50 Ω。目前終端電阻沒匹配，訊號撞到末端一直反彈回來！調整終端電阻 Rterm，把反射係數 |Γ| 壓到 0.05 以下，再按「送電驗證」。",
+        termKey: "term",
+        termLabel: "終端匹配字卡",
+        check: {
+          q: "一句話直覺確認：為什麼高速 SerDes 傳輸線末端一定要接上與走線阻抗相同的 50Ω 終端電阻？",
+          opts: ["吸收高速訊號能量，避免撞到末端反射回來干擾後續資料", "增加傳輸線串聯阻抗，藉此把輸出端電壓振幅放大兩倍", "降低晶片靜態待機電流，避免長時間運作導致過熱損壞"],
+          ans: 0
+        }
+      },
+      {
+        id: 1,
+        code: "4-2",
+        name: "通道損耗與 ISI",
+        cardId: "isi",
+        xp: 140,
+        brief: "把 PCB 走線長度從 2 吋拉長到 16 吋以上，親眼觀察單一脈衝（1）的尾巴如何拖進下一個時間格（UI），造成碼間干擾（ISI）。拉到 16 吋以上後按「確認觀察」。",
+        termKey: "isi",
+        termLabel: "ISI 字卡",
+        check: {
+          q: "一句話直覺確認：走線越長、高頻損耗越嚴重時，為什麼會發生碼間干擾（ISI）？",
+          opts: ["前一個 bit 的能量散不掉、拖出長尾巴蓋到下一個 bit 身上", "因為銅線變長會自己產生新的 0 和 1", "因為電源電壓變高了"],
+          ans: 0
+        }
+      },
+      {
+        id: 2,
+        code: "5-1",
+        name: "TX FFE 預加重",
+        cardId: "ffe",
+        xp: 180,
+        brief: "通道把我們 1-UI 後的尾巴拖出了 +24% 的殘影（Post-cursor ISI）。調整 TX 端的 FFE Post-tap 權重，把這段殘影壓到 ±4% 以內，再按「送電驗證」。",
+        termKey: "ffe",
+        termLabel: "FFE 字卡",
+        check: {
+          q: "一句話直覺確認：TX FFE 的 Post-tap 是怎麼消除前一個 bit 留下的正殘影？",
+          opts: ["在下一拍刻意減去一定比例的前一拍訊號，讓殘影在到達接收端時互相抵銷", "把傳送速度降到 1 Mbps", "把接收端關掉"],
+          ans: 0
+        }
+      },
+      {
+        id: 3,
+        code: "5-2",
+        name: "RX CTLE 開眼圖",
+        cardId: "ctle",
+        xp: 200,
+        brief: "訊號剛進 RX 時眼圖幾乎全閉。調整 CTLE 並聯電容 Cs（高頻增益），把眼圖張開度拉到 75% ~ 95% 之間（注意：補過頭反而會過度振鈴扣分），調好後按「送電驗證」。",
+        termKey: "ctle",
+        termLabel: "CTLE 字卡",
+        check: {
+          q: "一句話直覺確認：在 RX 電路圖上，一眼認出 CTLE 的經典特徵是什麼？",
+          opts: ["差動對底下並聯一組電阻 R 與電容 C（讓高頻抄電容捷徑獲得更大增益）", "兩顆並聯的傳輸閘", "一顆巨大的變壓器"],
+          ans: 0
+        }
+      },
+      {
+        id: 4,
+        code: "5-3",
+        name: "CDR 相位鎖定",
+        cardId: "cdr",
+        xp: 200,
+        brief: "眼圖已經張開了，但目前取樣時脈偏在邊緣，Slicer 一直在誤判。連續調整 CDR 取樣相位，把取樣點精準對準眼圖正中央（45% ~ 55%），再按「送電驗證」。",
+        termKey: "cdr",
+        termLabel: "CDR 字卡",
+        check: {
+          q: "一句話直覺確認：為什麼 CDR 必須把取樣點死死鎖在眼圖正中央，而不能偏左或偏右？",
+          opts: ["正中央離 0/1 跳變邊緣最遠、上下空間最大，最不容易受雜訊與抖動影響而誤判", "因為正中央比較省電", "因為邊緣沒有電壓"],
+          ans: 0
+        }
+      },
+      {
+        id: 5,
+        code: "5-4",
+        name: "BOSS：ADC PAM4",
+        cardId: "pam4",
+        xp: 300,
+        isBoss: true,
+        brief: "備選進階最終戰（112G/224G）！請先將調變模式切到「PAM4」，再調整後端 DSP 等化強度，把垂直疊加的 3 個小眼睛同時撐開到 75% 以上，按「送電驗證」。",
+        termKey: "pam4",
+        termLabel: "PAM4 字卡",
+        check: {
+          q: "一句話直覺確認：現代 112G/224G SerDes 改用 PAM4 後，為什麼主流接收端從純類比改成了 ADC + DSP？",
+          opts: ["PAM4 有三個疊加小眼睛且訊噪比吃緊，交由 ADC 與 DSP 等化更穩健", "PAM4 僅有一個大眼睛，使用純數位邏輯閘即可直接完成解碼", "先進製程已不再提供類比電晶體，因此只能全面改用數位架構"],
+          ans: 0
+        }
+      }
+    ];
+
+    const STORE = "serdes_ch4_ch5_v1";
+
+    // --- Timer & Quiz Randomizer (v2.1) ---
+    let timerStart = null;
+    let timerInterval = null;
+    let elapsedSec = 0;
+
+    function fmtTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, "0");
+      const s = String(sec % 60).padStart(2, "0");
+      return m + ":" + s;
+    }
+
+    function startQuestTimer() {
+      if (timerInterval) return;
+      timerStart = Date.now() - elapsedSec * 1000;
+      const btn = document.getElementById("btn-start-timer");
+      if (btn) {
+        btn.textContent = "計時中";
+        btn.disabled = true;
+        btn.className = "px-2.5 py-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 text-emerald-500 font-sans font-semibold text-xs";
+      }
+      timerInterval = setInterval(() => {
+        elapsedSec = Math.floor((Date.now() - timerStart) / 1000);
+        const el = document.getElementById("hud-timer");
+        if (el) el.textContent = fmtTime(elapsedSec);
+      }, 1000);
+    }
+
+    function stopQuestTimer() {
+      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+    }
+
+    function getShuffledOpts(check) {
+      const items = check.opts.map((text, origIdx) => ({ text, isAns: origIdx === check.ans }));
+      for (let i = items.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [items[i], items[j]] = [items[j], items[i]];
+      }
+      return items;
+    }
+
+    let state = loadState();
+    let animId = null;
+
+    function loadState() {
+      try {
+        const s = JSON.parse(localStorage.getItem(STORE));
+        if (s && typeof s.unlocked === "number") return s;
+      } catch (e) {}
+      return { unlocked: 0, cleared: [], current: 0, hp: 3, xp: 0, viewMode: "pipe" };
+    }
+
+    function saveState() {
+      try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {}
+    }
+
+    function stopAnim() {
+      if (animId) { cancelAnimationFrame(animId); animId = null; }
+    }
+
+    function renderAll() {
+      stopAnim();
+      renderHud();
+      renderMap();
+      renderWorkbench(state.current);
+    }
+
+    function renderHud() {
+      
+      document.getElementById("hud-xp").textContent = state.xp;
+      document.getElementById("hud-cards").textContent = state.cleared.length;
+    }
+
+    function renderMap() {
+      const map = document.getElementById("world-map");
+      map.innerHTML = "";
+      STAGES.forEach((st) => {
+        const locked = st.id > state.unlocked;
+        const cleared = state.cleared.includes(st.id);
+        const active = st.id === state.current;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.disabled = locked;
+        btn.className = `text-left p-2.5 rounded-lg border transition ${
+          locked
+            ? "opacity-40 cursor-not-allowed border-[var(--border)] bg-[var(--background)]/40"
+            : active
+            ? "cursor-pointer border-[var(--foreground)] bg-[var(--background)] shadow-sm"
+            : "cursor-pointer border-[var(--border)] bg-[var(--background)]/60 hover:border-[var(--foreground)]/50"
+        }`;
+        const badge = cleared
+          ? `<span class="text-xs font-mono font-bold text-emerald-500">★</span>`
+          : locked
+          ? `<span class="text-xs font-mono text-[var(--muted-foreground)]">LOCK</span>`
+          : st.isBoss
+          ? `<span class="text-xs font-mono font-bold text-rose-500">BOSS</span>`
+          : `<span class="text-xs font-mono font-bold text-amber-500">PLAY</span>`;
+
+        btn.innerHTML = `
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-mono font-bold text-[var(--muted-foreground)]">${st.code}</span>
+            ${badge}
+          </div>
+          <div class="text-xs font-bold leading-snug">${st.name}</div>
+        `;
+        if (!locked) btn.onclick = () => { state.current = st.id; saveState(); renderAll(); };
+        map.appendChild(btn);
+      });
+    }
+
+    function loseHp() {}
+
+    function completeStage(st) {
+      if (!state.cleared.includes(st.id)) {
+        state.cleared.push(st.id);
+        state.xp += st.xp;
+      }
+      if (st.id + 1 < STAGES.length && state.unlocked < st.id + 1) {
+        state.unlocked = st.id + 1;
+      }
+      saveState();
+      renderHud();
+      renderMap();
+    }
+
+    function openSingleCard(key) {
+      const c = CARDS[key];
+      if (!c) return;
+      document.getElementById("dex-title").textContent = c.name;
+      document.getElementById("dex-body").innerHTML = `
+        <div class="p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-xs font-mono text-[var(--muted-foreground)] mb-1">ANALOGY / 白話比喻</div>
+          <p class="leading-relaxed">${c.metaphor}</p>
+        </div>
+        <div class="p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-xs font-mono text-[var(--muted-foreground)] mb-1">IN SERDES / 跟高速晶片的關係</div>
+          <p class="leading-relaxed">${c.real}</p>
+        </div>
+      `;
+      const m = document.getElementById("dex-modal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
+
+    function openDexModal() {
+      document.getElementById("dex-title").textContent = `名詞圖解字卡收藏 (${state.cleared.length}/6 ＋ 3 張專業補充)`;
+      document.getElementById("dex-body").innerHTML = STAGES.map((st) => {
+        const c = CARDS[st.cardId];
+        const owned = state.cleared.includes(st.id);
+        return `
+          <div class="p-3.5 rounded-lg border ${owned ? "border-[var(--border)] bg-[var(--background)]" : "border-dashed border-[var(--border)] opacity-50"}">
+            <div class="flex items-center justify-between mb-1">
+              <span class="font-bold text-sm">${owned ? c.name : `???（通關 ${st.code} 解鎖）`}</span>
+              <span class="text-xs font-mono text-[var(--muted-foreground)]">${c.tag}</span>
+            </div>
+            ${owned ? `<p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${c.metaphor}</p>` : ""}
+          </div>
+        `;
+      }).join("") + ["dfe", "jitter_ber", "fec"].map((k) => {
+        const c = CARDS[k];
+        return `<div class="p-3.5 rounded-lg border border-sky-500/30 bg-[var(--background)]">
+          <div class="flex items-center justify-between mb-1">
+            <span class="font-bold text-sm text-sky-400">${c.name}</span>
+            <span class="text-xs font-mono text-sky-500">${c.tag}</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${c.metaphor}</p>
+          <p class="text-xs text-[var(--foreground)]/80 mt-1 leading-relaxed">${c.real}</p>
+        </div>`;
+      }).join("");
+      const m = document.getElementById("dex-modal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
+
+    function showConceptCheck(st) {
+      const box = document.getElementById("concept-check-box");
+      if (!box) return;
+      const shuffled = getShuffledOpts(st.check);
+      box.classList.remove("hidden");
+      box.innerHTML = `
+        <div class="text-xs font-mono font-bold text-sky-500 mb-1.5">STEP 2 · 一句話直覺確認（選項順序已隨機打散）</div>
+        <div class="text-sm font-bold mb-3">${st.check.q}</div>
+        <div class="grid gap-2">
+          ${shuffled.map((o, i) => `
+            <button type="button" data-ans="${o.isAns ? "1" : "0"}" class="chk-opt text-left px-3.5 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-sky-500 text-sm transition cursor-pointer">${o.text}</button>
+          `).join("")}
+        </div>
+        <div id="chk-msg" class="mt-2.5 text-xs"></div>
+      `;
+      box.querySelectorAll(".chk-opt").forEach((btn) => {
+        btn.onclick = () => {
+          if (btn.dataset.ans === "1") {
+            completeStage(st);
+            if (state.cleared.length === STAGES.length) stopQuestTimer();
+            renderWorkbench(st.id);
+          } else {
+            btn.classList.add("border-rose-500", "bg-rose-500/10");
+            const m = document.getElementById("chk-msg");
+            m.textContent = "這個選項不太對，回頭對照一下上面的波形／電流方向或字卡再選。";
+            m.className = "mt-2.5 text-xs text-rose-500 font-medium";
+          }
+        };
+      });
+    } else {
+            loseHp();
+            btn.classList.add("border-rose-500", "bg-rose-500/10");
+            const m = document.getElementById("chk-msg");
+            m.textContent = "差一點，回頭看一眼上面波形或字卡再選一次。";
+            m.className = "mt-2.5 text-xs text-rose-500 font-medium";
+          }
+        };
+      });
+    }
+
+    function renderWorkbench(id) {
+      stopAnim();
+      const st = STAGES[id];
+      const cleared = state.cleared.includes(id);
+      const isPipe = state.viewMode === "pipe";
+      const wb = document.getElementById("workbench");
+
+      wb.innerHTML = `
+        <div class="flex flex-wrap items-start justify-between gap-3 pb-4 mb-4 border-b border-[var(--border)]">
+          <div>
+            <div class="flex items-center gap-2 mb-1">
+              <span class="font-mono text-xs font-bold text-[var(--muted-foreground)]">MISSION ${st.code}</span>
+              ${cleared ? `<span class="text-xs font-mono font-bold text-emerald-500">· STAGE CLEAR</span>` : ""}
+            </div>
+            <h1 class="text-xl font-extrabold tracking-tight">${st.name}</h1>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--background)] p-0.5 text-xs font-semibold">
+              <button id="mode-pipe" type="button" class="px-2.5 py-1 rounded-md transition cursor-pointer ${isPipe ? "bg-[var(--foreground)] text-[var(--background)]" : "text-[var(--muted-foreground)]"}">比喻視角</button>
+              <button id="mode-schem" type="button" class="px-2.5 py-1 rounded-md transition cursor-pointer ${!isPipe ? "bg-[var(--foreground)] text-[var(--background)]" : "text-[var(--muted-foreground)]"}">工程電路圖</button>
+            </div>
+            <button id="btn-term-help" type="button" class="text-xs px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] font-semibold cursor-pointer">
+              ${st.termLabel}
+            </button>
+          </div>
+        </div>
+
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed mb-5">${st.brief}</p>
+
+        <div id="sim-area" class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-4 mb-5"></div>
+        <div id="concept-check-box" class="hidden rounded-xl border border-sky-500/40 bg-[var(--background)] p-4 mb-5"></div>
+
+        <div id="result-banner" class="${cleared ? "block" : "hidden"} rounded-xl border border-emerald-500/50 bg-emerald-500/10 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="text-xs font-mono font-bold text-emerald-500">STAGE CLEAR · +${st.xp} XP · 收藏字卡「${CARDS[st.cardId].name}」</div>
+            <p class="text-sm mt-1">穩，SerDes 鏈路又打通一塊拼圖。</p>
+          </div>
+          ${id < STAGES.length - 1 ? `<button id="btn-go-next" type="button" class="px-4 py-2 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-sm font-bold cursor-pointer">下一關 ${STAGES[id + 1].code} →</button>` : `<span class="text-xs font-mono font-bold text-emerald-500">CH.04 & CH.05 全數破關！（預估 25 分鐘 ｜ 實際 ${fmtTime(elapsedSec)}）</span>`}
+        </div>
+      `;
+
+      document.getElementById("mode-pipe").onclick = () => { state.viewMode = "pipe"; saveState(); renderWorkbench(id); };
+      document.getElementById("mode-schem").onclick = () => { state.viewMode = "schem"; saveState(); renderWorkbench(id); };
+      document.getElementById("btn-term-help").onclick = () => openSingleCard(st.termKey);
+      const nextBtn = document.getElementById("btn-go-next");
+      if (nextBtn) nextBtn.onclick = () => { state.current = id + 1; saveState(); renderAll(); };
+
+      if (id === 0) mount4_1(st);
+      if (id === 1) mount4_2(st);
+      if (id === 2) mount5_1(st);
+      if (id === 3) mount5_2(st);
+      if (id === 4) mount5_3(st);
+      if (id === 5) mount5_4(st);
+    }
+
+    /* --- 4-1: 50 Ohm Termination & Reflection --- */
+    function mount4_1(st) {
+      let rt = 130, t = 0;
+      const sim = document.getElementById("sim-area");
+
+      sim.innerHTML = `
+        <div class="rounded-lg bg-slate-950 p-4 mb-4">
+          <svg id="svg-41" viewBox="0 0 540 165" class="w-full h-auto"></svg>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-2 flex-1 min-w-[230px]">
+            <button id="rt-d" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">−</button>
+            <div class="flex-1">
+              <div class="flex justify-between text-xs font-mono mb-1"><span>終端電阻 Rterm (走線 Z0 = 50Ω)</span><strong id="rt-t">130 Ω</strong></div>
+              <input id="rt-s" type="range" min="10" max="150" step="2" value="${rt}" class="big-slider w-full"/>
+            </div>
+            <button id="rt-i" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">+</button>
+          </div>
+          <button id="v-41" type="button" class="px-5 py-2.5 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-xs font-bold cursor-pointer">送電驗證</button>
+        </div>
+        <div id="m-41" class="mt-2.5 text-xs text-[var(--muted-foreground)]"></div>
+      `;
+
+      function setRt(v) {
+        rt = Math.min(150, Math.max(10, v));
+        document.getElementById("rt-s").value = rt;
+        document.getElementById("rt-t").textContent = `${rt} Ω`;
+      }
+      document.getElementById("rt-s").oninput = (e) => setRt(parseInt(e.target.value, 10));
+      document.getElementById("rt-d").onclick = () => setRt(rt - 2);
+      document.getElementById("rt-i").onclick = () => setRt(rt + 2);
+      document.getElementById("v-41").onclick = () => {
+        const gamma = Math.abs((rt - 50) / (rt + 50));
+        const m = document.getElementById("m-41");
+        if (gamma <= 0.05) {
+          m.textContent = `反射係數 |Γ| = ${gamma.toFixed(2)}，反射波幾乎完全消失！請完成下方直覺確認。`;
+          m.className = "mt-2.5 text-xs text-emerald-500 font-semibold";
+          showConceptCheck(st);
+        } else {
+          loseHp();
+          m.textContent = `目前 |Γ| = ${gamma.toFixed(2)}，還有明顯反射波。讓 Rterm 接近走線阻抗 50Ω！`;
+          m.className = "mt-2.5 text-xs text-rose-500 font-medium";
+        }
+      };
+
+      const svg = document.getElementById("svg-41");
+      function tick() {
+        t = (t + 3) % 340;
+        const gamma = (rt - 50) / (rt + 50);
+        const absG = Math.abs(gamma);
+        const fwdX = 70 + t;
+        const refX = 410 - t;
+        const refAmp = Math.round(absG * 34);
+
+        svg.innerHTML = `
+          <rect x="20" y="54" width="50" height="54" rx="6" fill="#1E293B" stroke="#38BDF8" stroke-width="2"/>
+          <text x="45" y="85" fill="#7DD3FC" font-size="12" font-weight="800" text-anchor="middle">TX</text>
+
+          <line x1="70" y1="81" x2="410" y2="81" stroke="#334155" stroke-width="8"/>
+          <text x="240" y="24" fill="#94A3B8" font-size="12" text-anchor="middle">50Ω 傳輸線 · 反射係數 |Γ| = ${absG.toFixed(2)}</text>
+
+          <!-- Incident pulse -->
+          <circle cx="${fwdX}" cy="81" r="7" fill="#38BDF8"/>
+          <text x="${fwdX}" y="62" fill="#7DD3FC" font-size="10" text-anchor="middle">入射波 →</text>
+
+          <!-- Reflected pulse -->
+          ${refAmp > 2 ? `
+            <circle cx="${refX}" cy="108" r="${Math.max(3, Math.round(absG * 8))}" fill="#F59E0B" opacity="${Math.min(1, absG + 0.25)}"/>
+            <text x="${refX}" y="128" fill="#FCD34D" font-size="10" text-anchor="middle">← 反射波 (${Math.round(absG * 100)}%)</text>
+          ` : `<text x="240" y="125" fill="#94A3B8" font-size="11" text-anchor="middle">反射波極小（能量已被末端吸收）</text>`}
+
+          <rect x="410" y="54" width="108" height="54" rx="6" fill="#0F172A" stroke="#38BDF8" stroke-width="2"/>
+          <text x="464" y="76" fill="#94A3B8" font-size="11" text-anchor="middle">終端電阻 Rterm</text>
+          <text x="464" y="96" fill="#FFFFFF" font-size="15" font-weight="800" text-anchor="middle">${rt} Ω</text>
+        `;
+        animId = requestAnimationFrame(tick);
+      }
+      tick();
+    }
+
+    /* --- 4-2: Channel Loss & ISI --- */
+    function mount4_2(st) {
+      let len = 4; // inches 2 to 20
+      const sim = document.getElementById("sim-area");
+
+      function draw() {
+        const isiPct = Math.round(((len - 2) / 18) * 45);
+        const peak = 115 - Math.round(((len - 2) / 18) * 35);
+        const tailY = 135 - Math.round(isiPct * 1.4);
+
+        sim.innerHTML = `
+          <div class="rounded-lg bg-slate-950 p-4 mb-4">
+            <svg viewBox="0 0 520 165" class="w-full h-auto">
+              <line x1="180" y1="20" x2="180" y2="145" stroke="#334155" stroke-dasharray="4 4"/>
+              <line x1="320" y1="20" x2="320" y2="145" stroke="#334155" stroke-dasharray="4 4"/>
+              <text x="110" y="24" fill="#94A3B8" font-size="11" text-anchor="middle">Bit 1 (主脈衝)</text>
+              <text x="250" y="24" fill="#FCD34D" font-size="11" text-anchor="middle">Bit 2 時間格（ISI 殘影：+${isiPct}%）</text>
+              <path d="M 40 135 Q 110 ${135 - peak} 180 ${tailY} Q 250 ${135 - Math.round(isiPct * 0.5)} 360 135 L 480 135" fill="none" stroke="#38BDF8" stroke-width="3.5"/>
+              <circle cx="250" cy="${Math.round((tailY + 135) / 2)}" r="5" fill="#F59E0B"/>
+            </svg>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-2 flex-1 min-w-[230px]">
+              <button id="l-d" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">−</button>
+              <div class="flex-1">
+                <div class="flex justify-between text-xs font-mono mb-1"><span>PCB 走線長度</span><strong>${len} 吋</strong></div>
+                <input id="l-s" type="range" min="2" max="20" step="1" value="${len}" class="big-slider w-full"/>
+              </div>
+              <button id="l-i" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">+</button>
+            </div>
+            <button id="v-42" type="button" class="px-5 py-2.5 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-xs font-bold cursor-pointer">確認觀察</button>
+          </div>
+          <div id="m-42" class="mt-2.5 text-xs text-[var(--muted-foreground)]"></div>
+        `;
+        document.getElementById("l-s").oninput = (e) => { len = parseInt(e.target.value, 10); draw(); };
+        document.getElementById("l-d").onclick = () => { len = Math.max(2, len - 2); draw(); };
+        document.getElementById("l-i").onclick = () => { len = Math.min(20, len + 2); draw(); };
+        document.getElementById("v-42").onclick = () => {
+          const m = document.getElementById("m-42");
+          if (len >= 16) {
+            m.textContent = "你已經看到長走線如何把尾巴拖進下一格（ISI）！請完成下方直覺確認。";
+            m.className = "mt-2.5 text-xs text-emerald-500 font-semibold";
+            showConceptCheck(st);
+          } else {
+            m.textContent = "先把走線拉長到 16 吋以上，親眼看 ISI 殘影怎麼蓋到 Bit 2！";
+            m.className = "mt-2.5 text-xs text-amber-500 font-medium";
+          }
+        };
+      }
+      draw();
+    }
+
+    /* --- 5-1: TX FFE Post-tap --- */
+    function mount5_1(st) {
+      let tap = 0; // 0 to 40%, channel post-cursor ISI = +24%
+      const sim = document.getElementById("sim-area");
+
+      function draw() {
+        const residual = 24 - tap; // target within +-4%
+        const resY = 125 - residual * 1.6;
+        sim.innerHTML = `
+          <div class="rounded-lg bg-slate-950 p-4 mb-4">
+            <svg viewBox="0 0 520 165" class="w-full h-auto">
+              <line x1="30" y1="125" x2="490" y2="125" stroke="#334155" stroke-dasharray="4 4"/>
+              <text x="260" y="24" fill="#94A3B8" font-size="12" text-anchor="middle">通道殘影 (+24%) − TX FFE Post-tap (${tap}%) ＝ 剩餘 ISI (${residual > 0 ? "+" : ""}${residual}%)</text>
+              <path d="M 40 125 L 110 125 L 130 42 L 200 42 L 220 ${resY} L 340 ${resY} L 360 125 L 480 125" fill="none" stroke="#38BDF8" stroke-width="3.5"/>
+              <text x="280" y="152" fill="#CBD5E1" font-size="12" text-anchor="middle">目標：把剩餘 ISI 壓在 ±4% 以內</text>
+            </svg>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-2 flex-1 min-w-[230px]">
+              <button id="t-d" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">−</button>
+              <div class="flex-1">
+                <div class="flex justify-between text-xs font-mono mb-1"><span>FFE Post-tap 權重</span><strong>-${tap}%</strong></div>
+                <input id="t-s" type="range" min="0" max="40" step="2" value="${tap}" class="big-slider w-full"/>
+              </div>
+              <button id="t-i" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">+</button>
+            </div>
+            <button id="v-51" type="button" class="px-5 py-2.5 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-xs font-bold cursor-pointer">送電驗證</button>
+          </div>
+          <div id="m-51" class="mt-2.5 text-xs text-[var(--muted-foreground)]"></div>
+        `;
+        document.getElementById("t-s").oninput = (e) => { tap = parseInt(e.target.value, 10); draw(); };
+        document.getElementById("t-d").onclick = () => { tap = Math.max(0, tap - 2); draw(); };
+        document.getElementById("t-i").onclick = () => { tap = Math.min(40, tap + 2); draw(); };
+        document.getElementById("v-51").onclick = () => {
+          const m = document.getElementById("m-51");
+          if (Math.abs(residual) <= 4) {
+            m.textContent = `剩餘 ISI 僅 ${residual}%，殘影成功消除！請完成下方直覺確認。`;
+            m.className = "mt-2.5 text-xs text-emerald-500 font-semibold";
+            showConceptCheck(st);
+          } else {
+            loseHp();
+            m.textContent = `目前剩餘 ISI = ${residual}%（${residual < 0 ? "扣過頭了" : "還沒扣夠"}），目標 ±4% 以內。`;
+            m.className = "mt-2.5 text-xs text-rose-500 font-medium";
+          }
+        };
+      }
+      draw();
+    }
+
+    /* --- 5-2: RX CTLE Eye Opening --- */
+    function mount5_2(st) {
+      let cs = 10; // 0 to 100, sweet spot 60 to 80 -> eye 75% to 95%
+      const sim = document.getElementById("sim-area");
+
+      function draw() {
+        // Bell-ish curve peaking at cs=70 -> 92%
+        const dist = Math.abs(cs - 70);
+        const eyePct = Math.max(10, Math.round(92 - dist * 1.1));
+        const ry = Math.max(4, Math.round(eyePct * 0.45));
+
+        sim.innerHTML = `
+          <div class="rounded-lg bg-slate-950 p-4 mb-4">
+            <svg viewBox="0 0 520 175" class="w-full h-auto">
+              <path d="M 60 140 Q 260 ${90 - ry - 25} 460 140" fill="none" stroke="#38BDF8" stroke-width="3"/>
+              <path d="M 60 40 Q 260 ${90 + ry + 25} 460 40" fill="none" stroke="#38BDF8" stroke-width="3"/>
+              <ellipse cx="260" cy="90" rx="100" ry="${ry}" fill="rgba(56,189,248,0.14)" stroke="#38BDF8" stroke-dasharray="4 3"/>
+              <text x="260" y="95" fill="#FFFFFF" font-size="14" font-weight="800" text-anchor="middle">眼圖張開度：${eyePct}%</text>
+              <text x="260" y="162" fill="#94A3B8" font-size="11" text-anchor="middle">CTLE 特徵：差動對下方並聯 Rs ∥ Cs（目標張開 75% ~ 95%）</text>
+            </svg>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-2 flex-1 min-w-[230px]">
+              <button id="c-d" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">−</button>
+              <div class="flex-1">
+                <div class="flex justify-between text-xs font-mono mb-1"><span>CTLE 並聯電容 Cs（高頻補償）</span><strong>${cs} fF</strong></div>
+                <input id="c-s" type="range" min="0" max="100" step="2" value="${cs}" class="big-slider w-full"/>
+              </div>
+              <button id="c-i" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">+</button>
+            </div>
+            <button id="v-52" type="button" class="px-5 py-2.5 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-xs font-bold cursor-pointer">送電驗證</button>
+          </div>
+          <div id="m-52" class="mt-2.5 text-xs text-[var(--muted-foreground)]"></div>
+        `;
+        document.getElementById("c-s").oninput = (e) => { cs = parseInt(e.target.value, 10); draw(); };
+        document.getElementById("c-d").onclick = () => { cs = Math.max(0, cs - 4); draw(); };
+        document.getElementById("c-i").onclick = () => { cs = Math.min(100, cs + 4); draw(); };
+        document.getElementById("v-52").onclick = () => {
+          const m = document.getElementById("m-52");
+          if (eyePct >= 75 && eyePct <= 95) {
+            m.textContent = `眼圖漂亮張開到 ${eyePct}%！請完成下方直覺確認。`;
+            m.className = "mt-2.5 text-xs text-emerald-500 font-semibold";
+            showConceptCheck(st);
+          } else {
+            loseHp();
+            m.textContent = `目前眼圖張開度 ${eyePct}%，試著微調 Cs 找到最佳高頻補償點！`;
+            m.className = "mt-2.5 text-xs text-rose-500 font-medium";
+          }
+        };
+      }
+      draw();
+    }
+
+    /* --- 5-3: CDR Phase Lock --- */
+    function mount5_3(st) {
+      let phase = 16; // 10 to 90, target 45 to 55
+      const sim = document.getElementById("sim-area");
+
+      function draw() {
+        const x = 90 + phase * 3.4;
+        sim.innerHTML = `
+          <div class="rounded-lg bg-slate-950 p-4 mb-4">
+            <svg viewBox="0 0 520 175" class="w-full h-auto">
+              <path d="M 90 142 Q 260 14 430 142" fill="none" stroke="#38BDF8" stroke-width="3"/>
+              <path d="M 90 36 Q 260 164 430 36" fill="none" stroke="#38BDF8" stroke-width="3"/>
+              <line x1="${x}" y1="18" x2="${x}" y2="158" stroke="#F59E0B" stroke-width="3" stroke-dasharray="5 3"/>
+              <circle cx="${x}" cy="89" r="6" fill="#F59E0B"/>
+              <text x="260" y="168" fill="#CBD5E1" font-size="11" text-anchor="middle">目前取樣相位：${phase}%（請對準眼圖正中央）</text>
+            </svg>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-2 flex-1 min-w-[230px]">
+              <button id="p-d" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">−</button>
+              <div class="flex-1">
+                <div class="flex justify-between text-xs font-mono mb-1"><span>CDR 取樣相位 (PI)</span><strong>${phase}%</strong></div>
+                <input id="p-s" type="range" min="10" max="90" step="1" value="${phase}" class="big-slider w-full"/>
+              </div>
+              <button id="p-i" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">+</button>
+            </div>
+            <button id="v-53" type="button" class="px-5 py-2.5 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-xs font-bold cursor-pointer">鎖定驗證</button>
+          </div>
+          <div id="m-53" class="mt-2.5 text-xs text-[var(--muted-foreground)]"></div>
+        `;
+        document.getElementById("p-s").oninput = (e) => { phase = parseInt(e.target.value, 10); draw(); };
+        document.getElementById("p-d").onclick = () => { phase = Math.max(10, phase - 2); draw(); };
+        document.getElementById("p-i").onclick = () => { phase = Math.min(90, phase + 2); draw(); };
+        document.getElementById("v-53").onclick = () => {
+          const m = document.getElementById("m-53");
+          if (phase >= 45 && phase <= 55) {
+            m.textContent = "CDR 精準鎖定眼圖正中央！請完成下方直覺確認。";
+            m.className = "mt-2.5 text-xs text-emerald-500 font-semibold";
+            showConceptCheck(st);
+          } else {
+            loseHp();
+            m.textContent = `目前相位 ${phase}% 還偏離正中央，再往中間（50% 附近）微調！`;
+            m.className = "mt-2.5 text-xs text-rose-500 font-medium";
+          }
+        };
+      }
+      draw();
+    }
+
+    /* --- 5-4: BOSS ADC-based PAM4 --- */
+    function mount5_4(st) {
+      let mode = "NRZ", dsp = 20;
+      const sim = document.getElementById("sim-area");
+
+      function draw() {
+        const isPam4 = mode === "PAM4";
+        const openPct = Math.min(96, Math.round(20 + dsp * 0.8));
+        const ry = Math.max(4, Math.round(openPct * 0.2));
+
+        sim.innerHTML = `
+          <div class="rounded-lg bg-slate-950 p-4 mb-4">
+            <svg viewBox="0 0 520 185" class="w-full h-auto">
+              ${isPam4 ? `
+                <ellipse cx="240" cy="42" rx="115" ry="${ry}" fill="rgba(56,189,248,0.16)" stroke="#38BDF8" stroke-width="2"/>
+                <ellipse cx="240" cy="92" rx="115" ry="${ry}" fill="rgba(56,189,248,0.16)" stroke="#38BDF8" stroke-width="2"/>
+                <ellipse cx="240" cy="142" rx="115" ry="${ry}" fill="rgba(56,189,248,0.16)" stroke="#38BDF8" stroke-width="2"/>
+                <text x="395" y="30" fill="#94A3B8" font-size="11">11</text>
+                <text x="395" y="74" fill="#94A3B8" font-size="11">10</text>
+                <text x="395" y="120" fill="#94A3B8" font-size="11">01</text>
+                <text x="395" y="164" fill="#94A3B8" font-size="11">00</text>
+                <text x="240" y="96" fill="#FFFFFF" font-size="12" font-weight="700" text-anchor="middle">PAM4 三眼張開度：${openPct}%</text>
+              ` : `
+                <ellipse cx="240" cy="92" rx="120" ry="52" fill="rgba(56,189,248,0.16)" stroke="#38BDF8" stroke-width="2.5"/>
+                <text x="240" y="96" fill="#FFFFFF" font-size="13" font-weight="700" text-anchor="middle">傳統 NRZ（先切到 PAM4 挑戰 112G+）</text>
+              `}
+            </svg>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--card)] p-0.5 text-xs font-bold">
+              <button id="m-nrz" type="button" class="px-3 py-1.5 rounded-md cursor-pointer ${!isPam4 ? "bg-[var(--foreground)] text-[var(--background)]" : "text-[var(--muted-foreground)]"}">NRZ</button>
+              <button id="m-pam4" type="button" class="px-3 py-1.5 rounded-md cursor-pointer ${isPam4 ? "bg-[var(--foreground)] text-[var(--background)]" : "text-[var(--muted-foreground)]"}">PAM4</button>
+            </div>
+            <div class="flex items-center gap-2 flex-1 min-w-[200px]">
+              <button id="d-d" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">−</button>
+              <div class="flex-1">
+                <div class="flex justify-between text-xs font-mono mb-1"><span>ADC + DSP 等化強度</span><strong>${dsp}%</strong></div>
+                <input id="d-s" type="range" min="0" max="100" step="5" value="${dsp}" class="big-slider w-full"/>
+              </div>
+              <button id="d-i" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">+</button>
+            </div>
+            <button id="v-54" type="button" class="px-5 py-2.5 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-xs font-bold cursor-pointer">送電驗證</button>
+          </div>
+          <div id="m-54" class="mt-2.5 text-xs text-[var(--muted-foreground)]"></div>
+        `;
+        document.getElementById("m-nrz").onclick = () => { mode = "NRZ"; draw(); };
+        document.getElementById("m-pam4").onclick = () => { mode = "PAM4"; draw(); };
+        document.getElementById("d-s").oninput = (e) => { dsp = parseInt(e.target.value, 10); draw(); };
+        document.getElementById("d-d").onclick = () => { dsp = Math.max(0, dsp - 5); draw(); };
+        document.getElementById("d-i").onclick = () => { dsp = Math.min(100, dsp + 5); draw(); };
+        document.getElementById("v-54").onclick = () => {
+          const m = document.getElementById("m-54");
+          if (isPam4 && openPct >= 75) {
+            m.textContent = `PAM4 三個小眼睛全數張開至 ${openPct}%！請完成最終一句話直覺確認。`;
+            m.className = "mt-2.5 text-xs text-emerald-500 font-semibold";
+            showConceptCheck(st);
+          } else {
+            loseHp();
+            m.textContent = !isPam4 ? "請先切到 PAM4 模式再進行驗證！" : `目前張開度 ${openPct}%，再把 DSP 等化強度調高到讓三眼張開 ≥ 75%！`;
+            m.className = "mt-2.5 text-xs text-rose-500 font-medium";
+          }
+        };
+      }
+      draw();
+    }
+
+    document.getElementById("btn-dex").onclick = openDexModal;
+    document.getElementById("dex-close").onclick = () => {
+      document.getElementById("dex-modal").classList.add("hidden");
+      document.getElementById("dex-modal").classList.remove("flex");
+    };
+    document.getElementById("dex-modal").onclick = (e) => {
+      if (e.target.id === "dex-modal") {
+        document.getElementById("dex-modal").classList.add("hidden");
+        document.getElementById("dex-modal").classList.remove("flex");
+      }      ,
+      dfe: {
+        name: "DFE（決策回饋等化器）",
+        tag: "進階補充",
+        metaphor: "把「剛判完是 0 還是 1 的乾淨結果」乘上權重回扣，直接抵銷下一個 bit 的殘影。",
+        real: "關鍵優勢：CTLE 會連同高頻雜訊一起放大，而 DFE 因為是用判定後的乾淨數位結果回扣，不會放大雜訊！"
+      },
+      jitter_ber: {
+        name: "抖動 (Jitter) 與誤碼率 (BER)",
+        tag: "進階補充",
+        metaphor: "抖動是訊號邊緣左右晃動的程度（分隨機 RJ 與確定性 DJ）；BER 則是每傳 10¹² 或 10¹⁵ 個 bit 允許出錯幾次。",
+        real: "CDR 取樣點必須避開抖動最大的跳變邊緣、停在眼圖中央，才能把 BER 壓在系統規格（如 1e-12）以下。"
+      },
+      fec: {
+        name: "RS-FEC（前向錯誤更正）",
+        tag: "進階補充",
+        metaphor: "寄信時多附幾行「檢查碼」，就算路途中有幾個字糊掉讀錯，收件人也能靠數學自動把錯字救回來。",
+        real: "112G / 224G PAM4 訊噪比吃緊，類比＋DSP 硬解完後通常仍需仰賴 RS-FEC 才能達到極低誤碼率。"
+      }
+    };
+    document.getElementById("btn-reset").onclick = () => {
+      state = { unlocked: 0, cleared: [], current: 0, hp: 3, xp: 0, viewMode: state.viewMode };
+      saveState();
+      renderAll();
+    };
+
+    renderAll();
+  </script>
+</body>
+</html>

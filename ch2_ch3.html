@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SerDes Open Lab · CH.2 電路學 & CH.3 電子學</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    input[type="range"].big-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.28);
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"].big-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #38BDF8;
+      border: 3px solid #0F172A;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      cursor: grab;
+    }
+    input[type="range"].big-slider::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #38BDF8;
+      border: 3px solid #0F172A;
+      cursor: grab;
+    }
+  </style>
+
+  <style>
+    :root {
+      --background: #0B1220;
+      --card: #111B2E;
+      --secondary: #1A2742;
+      --border: rgba(148, 163, 184, 0.22);
+      --foreground: #F1F5F9;
+      --muted-foreground: #94A3B8;
+      --secondary-foreground: #E2E8F0;
+    }
+    html.light {
+      --background: #F4F7FA;
+      --card: #FFFFFF;
+      --secondary: #E8EEF5;
+      --border: #D4DFEC;
+      --foreground: #0F172A;
+      --muted-foreground: #475569;
+      --secondary-foreground: #1E293B;
+    }
+  </style>
+  <script>
+    window.addEventListener("message", (e) => {
+      if (e.data && e.data.theme) {
+        document.documentElement.classList.toggle("light", e.data.theme === "light");
+      }
+    });
+    if (localStorage.getItem("serdes_lab_theme") === "light") {
+      document.documentElement.classList.add("light");
+    }
+  </script>
+
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+
+  <!-- Top HUD -->
+  <header class="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--background)]/95 backdrop-blur">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="font-mono text-xs font-bold px-2 py-1 rounded bg-[var(--foreground)] text-[var(--background)] tracking-wider">SERDES LAB</span>
+        <span class="font-bold text-sm sm:text-base tracking-tight">CH.02 電路學 & CH.03 電子學</span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3 text-xs font-mono">
+        <div class="flex items-center gap-2">
+          <span class="text-[var(--muted-foreground)]">預估 20m</span>
+          <span class="text-[var(--muted-foreground)]">|</span>
+          <span id="hud-timer" class="font-bold text-sky-400">00:00</span>
+          <button id="btn-start-timer" type="button" onclick="startQuestTimer()" class="px-2.5 py-1 rounded-md bg-sky-500 text-slate-950 font-sans font-bold text-xs cursor-pointer hover:bg-sky-400 transition">開始闖關</button>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="text-[var(--muted-foreground)]">XP</span>
+          <span id="hud-xp" class="font-bold text-amber-500">0</span>
+        </div>
+        <button id="btn-dex" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-sans font-semibold transition cursor-pointer">
+          圖鑑 (<span id="hud-cards">0</span>/5)
+        </button>
+        <button id="btn-reset" type="button" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-sans cursor-pointer">
+          重玩
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-6 space-y-5">
+
+    <!-- World Map -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+        <span class="text-xs font-mono uppercase tracking-wider text-[var(--muted-foreground)]">World 2 & 3 · 頻率、回授與真實 MOS 積木</span>
+        <span class="text-xs text-[var(--muted-foreground)]">實作調校 ＋ 直覺確認 ＝ 解鎖下一關</span>
+      </div>
+      <div id="world-map" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 items-center"></div>
+    </section>
+
+    <!-- Active Workbench -->
+    <section id="workbench" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 sm:p-6"></section>
+
+  </main>
+
+  <!-- Card Deck Modal -->
+  <div id="dex-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div class="bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded-xl max-w-lg w-full p-5 shadow-2xl max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-[var(--border)] pb-3 mb-4">
+        <div>
+          <div class="text-xs font-mono text-[var(--muted-foreground)]">FIELD MANUAL</div>
+          <h2 id="dex-title" class="text-base font-bold">名詞圖解字卡收藏</h2>
+        </div>
+        <button id="dex-close" type="button" class="text-xs px-2.5 py-1 rounded border border-[var(--border)] cursor-pointer">關閉</button>
+      </div>
+      <div id="dex-body" class="space-y-3 text-sm"></div>
+    </div>
+  </div>
+
+  <script>
+    const CARDS = {
+      filter: {
+        name: "低通與高通濾波器",
+        tag: "2-1 解鎖",
+        metaphor: "PCB 走線像一堵厚牆，低音（低頻）穿得過去、高音（高頻）被吃掉，這叫「低通」。等化器則是把高音拉回來，叫「高通補償」。",
+        real: "RX CTLE 的高頻提升類似高通濾波；TX FFE 則是有限脈衝響應（FIR）濾波，其頻率響應由 Tap 係數決定，兩者常搭配對抗通道低通衰減。"
+      },
+      feedback: {
+        name: "負回授 (Negative Feedback)",
+        tag: "2-2 解鎖",
+        metaphor: "就像冷氣恆溫器：設定 25 度，房間變熱就加強吹冷氣、變冷就關小，不斷把輸出「拉回目標值」。",
+        real: "晶片裡的 LDO 穩壓器、PLL 鎖相迴路、CDR 時脈回復，全都是靠負回授才能穩如泰山。"
+      },
+      cmos: {
+        name: "CMOS 反相器（上拉／下拉）",
+        tag: "3-1 解鎖",
+        metaphor: "上面是「給 0 才開」的頂樓水閥（PMOS，負責上拉到 1），下面是「給 1 才開」的底部排水閥（NMOS，負責下拉到 0）。兩顆永遠一開一關。",
+        real: "所有數位 IC 的起點。看到一顆有圓圈的 MOS 疊在沒圓圈的 MOS 上面，就是反相器。"
+      },
+      mux: {
+        name: "傳輸閘 2:1 MUX",
+        tag: "3-2 解鎖",
+        metaphor: "梯形符號裡面其實是兩道「雙向自動門（PMOS 並聯 NMOS）」。SEL 決定開哪一道門，讓 A 或 B 的電流直接流向輸出。",
+        real: "SerDes 把多條慢速線合併成一條高速線（Serializer），就是靠多級 2:1 MUX 疊出來的。"
+      },
+      cml: {
+        name: "CML 差動對（電流轉向）",
+        tag: "3-3 解鎖",
+        metaphor: "底下裝一顆永遠運轉的定速抽水馬達（尾電流 I），上面兩顆開關只負責把水流「導向左邊或右邊」。有水流過上拉電阻 R 的那一邊就會壓降變 0。",
+        real: "數十 Gbps 高速 SerDes 最常見的電路語言。擺幅 ΔV = I × R，通常只有 300~500 mV，切換速度極快。"
+      }
+    };
+
+    const STAGES = [
+      {
+        id: 0,
+        code: "2-1",
+        name: "高頻補償（濾波器）",
+        cardId: "filter",
+        xp: 120,
+        brief: "目前訊號在 16 GHz 高頻下，被 PCB 通道（低通）吃掉了大半振幅。調整「高通補償增益」，讓輸出振幅回到 85% ~ 105% 之間，再按「送電驗證」。",
+        termKey: "filter",
+        termLabel: "濾波器字卡",
+        check: {
+          q: "一句話直覺確認：為什麼 SerDes 接收端需要「高通」等化器？",
+          opts: ["因為通道像低通濾波器會衰減高頻，需靠高頻提升補償", "因為接收端硬體無法處理低頻，必須將低頻成分濾除", "因為高通濾波結構不需要消耗電流，能大幅降低功耗"],
+          ans: 0
+        }
+      },
+      {
+        id: 1,
+        code: "2-2",
+        name: "負回授穩壓",
+        cardId: "feedback",
+        xp: 140,
+        brief: "負載突然抽大電流，把輸出電壓 Vout 拉垮了。調高「負回授迴路增益」，讓迴路自動把 Vout 穩回 1.20V（±0.03V）以內，再按「送電驗證」。",
+        termKey: "feedback",
+        termLabel: "負回授字卡",
+        check: {
+          q: "一句話直覺確認：負回授（Negative Feedback）的核心動作是什麼？",
+          opts: ["持續量測輸出與目標的誤差，並往反方向修正拉回目標", "將輸出訊號同相位疊加回輸入端，使其振幅持續放大", "在偵測到負載變動時暫時切斷電源，等待電壓自然恢復"],
+          ans: 0
+        }
+      },
+      {
+        id: 2,
+        code: "3-1",
+        name: "CMOS 反相器",
+        cardId: "cmos",
+        xp: 150,
+        brief: "親手切換輸入 IN = 0 與 IN = 1，觀察 PMOS（上拉）與 NMOS（下拉）誰導通、電流怎麼跑。兩個狀態都實際切換驗證過後，即可進入直覺確認。",
+        termKey: "cmos",
+        termLabel: "CMOS 字卡",
+        check: {
+          q: "一句話直覺確認：當輸入 IN = 1 時，反相器內部的電流往哪裡流？",
+          opts: ["下方 NMOS 導通，電流從 OUT 往下排進 GND（下拉輸出 0）", "上方 PMOS 導通，電流從 VDD 灌進 OUT", "兩顆同時導通"],
+          ans: 0
+        }
+      },
+      {
+        id: 3,
+        code: "3-2",
+        name: "透視 2:1 MUX 傳輸閘",
+        cardId: "mux",
+        xp: 180,
+        brief: "任務目標：請操作 Data A、Data B 與選擇線 SEL，讓「Data B 的訊號（1）」穿過傳輸閘 B 送到輸出端 OUT = 1，調好後按「送電驗證」。",
+        termKey: "mux",
+        termLabel: "傳輸閘字卡",
+        check: {
+          q: "一句話直覺確認：在傳輸閘 2:1 MUX 裡，當 SEL 選中 B 門時，A 門的資料會影響輸出嗎？",
+          opts: ["不會，A 的傳輸閘已關死，電流被徹底阻擋", "會，A 和 B 會混在一起", "不一定，看心情"],
+          ans: 0
+        }
+      },
+      {
+        id: 4,
+        code: "3-3",
+        name: "BOSS：CML 電流轉向",
+        cardId: "cml",
+        xp: 260,
+        isBoss: true,
+        brief: "高速 SerDes 實戰！尾電流源固定往下抽 I = 8.0 mA。請把電流導向左邊（讓 OUT- 被拉低），並調整上拉電阻 R，讓輸出擺幅 ΔV = I × R 剛好等於 0.40V（±0.02V）。",
+        termKey: "cml",
+        termLabel: "CML 字卡",
+        check: {
+          q: "一句話直覺確認：在 CML 差動對裡，有尾電流流過的那一邊上拉電阻，其輸出電壓會是高（1）還是低（0）？",
+          opts: ["低（0），因為電流流過電阻產生壓降 V = I × R，把電壓往下拉", "高（1），因為電流越大電壓越高", "永遠停在 0V"],
+          ans: 0
+        }
+      }
+    ];
+
+    const STORE = "serdes_ch2_ch3_v1";
+
+    // --- Timer & Quiz Randomizer (v2.1) ---
+    let timerStart = null;
+    let timerInterval = null;
+    let elapsedSec = 0;
+
+    function fmtTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, "0");
+      const s = String(sec % 60).padStart(2, "0");
+      return m + ":" + s;
+    }
+
+    function startQuestTimer() {
+      if (timerInterval) return;
+      timerStart = Date.now() - elapsedSec * 1000;
+      const btn = document.getElementById("btn-start-timer");
+      if (btn) {
+        btn.textContent = "計時中";
+        btn.disabled = true;
+        btn.className = "px-2.5 py-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 text-emerald-500 font-sans font-semibold text-xs";
+      }
+      timerInterval = setInterval(() => {
+        elapsedSec = Math.floor((Date.now() - timerStart) / 1000);
+        const el = document.getElementById("hud-timer");
+        if (el) el.textContent = fmtTime(elapsedSec);
+      }, 1000);
+    }
+
+    function stopQuestTimer() {
+      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+    }
+
+    function getShuffledOpts(check) {
+      const items = check.opts.map((text, origIdx) => ({ text, isAns: origIdx === check.ans }));
+      for (let i = items.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [items[i], items[j]] = [items[j], items[i]];
+      }
+      return items;
+    }
+
+    let state = loadState();
+    let animId = null;
+
+    function loadState() {
+      try {
+        const s = JSON.parse(localStorage.getItem(STORE));
+        if (s && typeof s.unlocked === "number") return s;
+      } catch (e) {}
+      return { unlocked: 0, cleared: [], current: 0, hp: 3, xp: 0, viewMode: "pipe" };
+    }
+
+    function saveState() {
+      try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {}
+    }
+
+    function stopAnim() {
+      if (animId) { cancelAnimationFrame(animId); animId = null; }
+    }
+
+    function renderAll() {
+      stopAnim();
+      renderHud();
+      renderMap();
+      renderWorkbench(state.current);
+    }
+
+    function renderHud() {
+      
+      document.getElementById("hud-xp").textContent = state.xp;
+      document.getElementById("hud-cards").textContent = state.cleared.length;
+    }
+
+    function renderMap() {
+      const map = document.getElementById("world-map");
+      map.innerHTML = "";
+      STAGES.forEach((st) => {
+        const locked = st.id > state.unlocked;
+        const cleared = state.cleared.includes(st.id);
+        const active = st.id === state.current;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.disabled = locked;
+        btn.className = `text-left p-2.5 rounded-lg border transition ${
+          locked
+            ? "opacity-40 cursor-not-allowed border-[var(--border)] bg-[var(--background)]/40"
+            : active
+            ? "cursor-pointer border-[var(--foreground)] bg-[var(--background)] shadow-sm"
+            : "cursor-pointer border-[var(--border)] bg-[var(--background)]/60 hover:border-[var(--foreground)]/50"
+        }`;
+        const badge = cleared
+          ? `<span class="text-xs font-mono font-bold text-emerald-500">★</span>`
+          : locked
+          ? `<span class="text-xs font-mono text-[var(--muted-foreground)]">LOCK</span>`
+          : st.isBoss
+          ? `<span class="text-xs font-mono font-bold text-rose-500">BOSS</span>`
+          : `<span class="text-xs font-mono font-bold text-amber-500">PLAY</span>`;
+
+        btn.innerHTML = `
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-mono font-bold text-[var(--muted-foreground)]">${st.code}</span>
+            ${badge}
+          </div>
+          <div class="text-xs font-bold leading-snug">${st.name}</div>
+        `;
+        if (!locked) btn.onclick = () => { state.current = st.id; saveState(); renderAll(); };
+        map.appendChild(btn);
+      });
+
+      const nextCh = document.createElement("div");
+      const allDone = state.cleared.length === STAGES.length;
+      nextCh.className = `p-2.5 rounded-lg border border-dashed ${allDone ? "border-emerald-500 bg-emerald-500/10" : "border-[var(--border)] opacity-50"}`;
+      nextCh.innerHTML = `
+        <div class="text-xs font-mono ${allDone ? "text-emerald-500 font-bold" : "text-[var(--muted-foreground)]"}">CH.04-05</div>
+        <div class="text-xs font-bold leading-snug mt-1">${allDone ? "SerDes 實戰解鎖" : "SerDes 實戰（未解鎖）"}</div>
+      `;
+      map.appendChild(nextCh);
+    }
+
+    function loseHp() {}
+
+    function completeStage(st) {
+      if (!state.cleared.includes(st.id)) {
+        state.cleared.push(st.id);
+        state.xp += st.xp;
+      }
+      if (st.id + 1 < STAGES.length && state.unlocked < st.id + 1) {
+        state.unlocked = st.id + 1;
+      }
+      saveState();
+      renderHud();
+      renderMap();
+    }
+
+    function openSingleCard(key) {
+      const c = CARDS[key];
+      if (!c) return;
+      document.getElementById("dex-title").textContent = c.name;
+      document.getElementById("dex-body").innerHTML = `
+        <div class="p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-xs font-mono text-[var(--muted-foreground)] mb-1">ANALOGY / 白話比喻</div>
+          <p class="leading-relaxed">${c.metaphor}</p>
+        </div>
+        <div class="p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-xs font-mono text-[var(--muted-foreground)] mb-1">IN SERDES / 跟高速晶片的關係</div>
+          <p class="leading-relaxed">${c.real}</p>
+        </div>
+      `;
+      const m = document.getElementById("dex-modal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
+
+    function openDexModal() {
+      document.getElementById("dex-title").textContent = `名詞圖解字卡收藏 (${state.cleared.length}/5)`;
+      document.getElementById("dex-body").innerHTML = STAGES.map((st) => {
+        const c = CARDS[st.cardId];
+        const owned = state.cleared.includes(st.id);
+        return `
+          <div class="p-3.5 rounded-lg border ${owned ? "border-[var(--border)] bg-[var(--background)]" : "border-dashed border-[var(--border)] opacity-50"}">
+            <div class="flex items-center justify-between mb-1">
+              <span class="font-bold text-sm">${owned ? c.name : `???（通關 ${st.code} 解鎖）`}</span>
+              <span class="text-xs font-mono text-[var(--muted-foreground)]">${c.tag}</span>
+            </div>
+            ${owned ? `<p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${c.metaphor}</p>` : ""}
+          </div>
+        `;
+      }).join("");
+      const m = document.getElementById("dex-modal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
+
+    function showConceptCheck(st) {
+      const box = document.getElementById("concept-check-box");
+      if (!box) return;
+      const shuffled = getShuffledOpts(st.check);
+      box.classList.remove("hidden");
+      box.innerHTML = `
+        <div class="text-xs font-mono font-bold text-sky-500 mb-1.5">STEP 2 · 一句話直覺確認（選項順序已隨機打散）</div>
+        <div class="text-sm font-bold mb-3">${st.check.q}</div>
+        <div class="grid gap-2">
+          ${shuffled.map((o, i) => `
+            <button type="button" data-ans="${o.isAns ? "1" : "0"}" class="chk-opt text-left px-3.5 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-sky-500 text-sm transition cursor-pointer">${o.text}</button>
+          `).join("")}
+        </div>
+        <div id="chk-msg" class="mt-2.5 text-xs"></div>
+      `;
+      box.querySelectorAll(".chk-opt").forEach((btn) => {
+        btn.onclick = () => {
+          if (btn.dataset.ans === "1") {
+            completeStage(st);
+            if (state.cleared.length === STAGES.length) stopQuestTimer();
+            renderWorkbench(st.id);
+          } else {
+            btn.classList.add("border-rose-500", "bg-rose-500/10");
+            const m = document.getElementById("chk-msg");
+            m.textContent = "這個選項不太對，回頭對照一下上面的波形／電流方向或字卡再選。";
+            m.className = "mt-2.5 text-xs text-rose-500 font-medium";
+          }
+        };
+      });
+    } else {
+            loseHp();
+            btn.classList.add("border-rose-500", "bg-rose-500/10");
+            const m = document.getElementById("chk-msg");
+            m.textContent = "差一點，回頭看一眼上面電路的電流或波形變化再選。";
+            m.className = "mt-2.5 text-xs text-rose-500 font-medium";
+          }
+        };
+      });
+    }
+
+    function renderWorkbench(id) {
+      stopAnim();
+      const st = STAGES[id];
+      const cleared = state.cleared.includes(id);
+      const isPipe = state.viewMode === "pipe";
+      const wb = document.getElementById("workbench");
+
+      wb.innerHTML = `
+        <div class="flex flex-wrap items-start justify-between gap-3 pb-4 mb-4 border-b border-[var(--border)]">
+          <div>
+            <div class="flex items-center gap-2 mb-1">
+              <span class="font-mono text-xs font-bold text-[var(--muted-foreground)]">MISSION ${st.code}</span>
+              ${cleared ? `<span class="text-xs font-mono font-bold text-emerald-500">· STAGE CLEAR</span>` : ""}
+            </div>
+            <h1 class="text-xl font-extrabold tracking-tight">${st.name}</h1>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--background)] p-0.5 text-xs font-semibold">
+              <button id="mode-pipe" type="button" class="px-2.5 py-1 rounded-md transition cursor-pointer ${isPipe ? "bg-[var(--foreground)] text-[var(--background)]" : "text-[var(--muted-foreground)]"}">水管比喻</button>
+              <button id="mode-schem" type="button" class="px-2.5 py-1 rounded-md transition cursor-pointer ${!isPipe ? "bg-[var(--foreground)] text-[var(--background)]" : "text-[var(--muted-foreground)]"}">真實電路圖</button>
+            </div>
+            <button id="btn-term-help" type="button" class="text-xs px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] font-semibold cursor-pointer">
+              ${st.termLabel}
+            </button>
+          </div>
+        </div>
+
+        <p class="text-sm text-[var(--muted-foreground)] leading-relaxed mb-5">${st.brief}</p>
+
+        <div id="sim-area" class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-4 mb-5"></div>
+        <div id="concept-check-box" class="hidden rounded-xl border border-sky-500/40 bg-[var(--background)] p-4 mb-5"></div>
+
+        <div id="result-banner" class="${cleared ? "block" : "hidden"} rounded-xl border border-emerald-500/50 bg-emerald-500/10 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="text-xs font-mono font-bold text-emerald-500">STAGE CLEAR · +${st.xp} XP · 收藏字卡「${CARDS[st.cardId].name}」</div>
+            <p class="text-sm mt-1">穩，這一關的電路直覺已經到位。</p>
+          </div>
+          ${id < STAGES.length - 1 ? `<button id="btn-go-next" type="button" class="px-4 py-2 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-sm font-bold cursor-pointer">下一關 ${STAGES[id + 1].code} →</button>` : `<span class="text-xs font-mono font-bold text-emerald-500">CH.02 & CH.03 全數通關！（預估 20 分鐘 ｜ 實際 ${fmtTime(elapsedSec)}）</span>`}
+        </div>
+      `;
+
+      document.getElementById("mode-pipe").onclick = () => { state.viewMode = "pipe"; saveState(); renderWorkbench(id); };
+      document.getElementById("mode-schem").onclick = () => { state.viewMode = "schem"; saveState(); renderWorkbench(id); };
+      document.getElementById("btn-term-help").onclick = () => openSingleCard(st.termKey);
+      const nextBtn = document.getElementById("btn-go-next");
+      if (nextBtn) nextBtn.onclick = () => { state.current = id + 1; saveState(); renderAll(); };
+
+      if (id === 0) mount2_1(st);
+      if (id === 1) mount2_2(st);
+      if (id === 2) mount3_1(st);
+      if (id === 3) mount3_2(st);
+      if (id === 4) mount3_3(st);
+    }
+
+    /* --- 2-1: High-pass Compensation --- */
+    function mount2_1(st) {
+      let boost = 0; // dB 0 to 15, channel loss at 16GHz is 10dB -> ~31% amplitude
+      const sim = document.getElementById("sim-area");
+
+      function draw() {
+        const netDb = -10 + boost;
+        const ampPct = Math.round(Math.pow(10, netDb / 20) * 100);
+        const h = Math.min(58, Math.round(ampPct * 0.48));
+        sim.innerHTML = `
+          <div class="rounded-lg bg-slate-950 p-4 mb-4">
+            <svg viewBox="0 0 520 165" class="w-full h-auto">
+              <line x1="30" y1="82" x2="490" y2="82" stroke="#334155" stroke-dasharray="4 4"/>
+              <path d="M 40 82 Q 80 ${82-h} 120 82 T 200 82 T 280 82 T 360 82 T 440 82" fill="none" stroke="#38BDF8" stroke-width="3"/>
+              <text x="260" y="24" fill="#94A3B8" font-size="12" text-anchor="middle">16 GHz 訊號經通道衰減 (-10 dB) ＋ 高通補償 (+${boost.toFixed(1)} dB)</text>
+              <text x="260" y="152" fill="#FFFFFF" font-size="13" font-weight="700" text-anchor="middle">目前輸出振幅：${ampPct}%（目標 85% ~ 105%）</text>
+            </svg>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-2 flex-1 min-w-[230px]">
+              <button id="b-dec" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">−</button>
+              <div class="flex-1">
+                <div class="flex justify-between text-xs font-mono mb-1"><span>高通補償增益</span><strong>+${boost.toFixed(1)} dB</strong></div>
+                <input id="b-s" type="range" min="0" max="15" step="0.5" value="${boost}" class="big-slider w-full"/>
+              </div>
+              <button id="b-inc" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">+</button>
+            </div>
+            <button id="v-21" type="button" class="px-5 py-2.5 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-xs font-bold cursor-pointer">送電驗證</button>
+          </div>
+          <div id="m-21" class="mt-2.5 text-xs text-[var(--muted-foreground)]"></div>
+        `;
+        document.getElementById("b-s").oninput = (e) => { boost = parseFloat(e.target.value); draw(); };
+        document.getElementById("b-dec").onclick = () => { boost = Math.max(0, boost - 0.5); draw(); };
+        document.getElementById("b-inc").onclick = () => { boost = Math.min(15, boost + 0.5); draw(); };
+        document.getElementById("v-21").onclick = () => {
+          const m = document.getElementById("m-21");
+          if (ampPct >= 85 && ampPct <= 105) {
+            m.textContent = `振幅救回 ${ampPct}%！請完成下方一句話直覺確認。`;
+            m.className = "mt-2.5 text-xs text-emerald-500 font-semibold";
+            showConceptCheck(st);
+          } else {
+            loseHp();
+            m.textContent = `目前振幅 ${ampPct}%（${ampPct > 105 ? "補過頭會振鈴" : "還沒補夠"}），目標 85% ~ 105%。`;
+            m.className = "mt-2.5 text-xs text-rose-500 font-medium";
+          }
+        };
+      }
+      draw();
+    }
+
+    /* --- 2-2: Negative Feedback --- */
+    function mount2_2(st) {
+      let gain = 1; // 1 to 40
+      const sim = document.getElementById("sim-area");
+
+      function draw() {
+        // Disturbance pulls Vout down by 0.6V, closed-loop error = 0.6 / (1 + gain)
+        const vout = 1.2 - (0.6 / (1 + gain * 0.8));
+        sim.innerHTML = `
+          <div class="rounded-lg bg-slate-950 p-4 mb-4">
+            <svg viewBox="0 0 520 155" class="w-full h-auto">
+              <rect x="28" y="45" width="110" height="58" rx="8" fill="#1E293B" stroke="#F87171" stroke-width="2"/>
+              <text x="83" y="70" fill="#FCA5A5" font-size="11" text-anchor="middle">參考目標 Vref</text>
+              <text x="83" y="90" fill="#FFFFFF" font-size="15" font-weight="800" text-anchor="middle">1.20 V</text>
+
+              <line x1="138" y1="74" x2="205" y2="74" stroke="#38BDF8" stroke-width="2.5"/>
+              <rect x="205" y="45" width="115" height="58" rx="8" fill="#0F172A" stroke="#38BDF8" stroke-width="2"/>
+              <text x="262" y="70" fill="#7DD3FC" font-size="11" text-anchor="middle">負回授放大器</text>
+              <text x="262" y="90" fill="#FFFFFF" font-size="14" font-weight="800" text-anchor="middle">Gain = ${gain}x</text>
+
+              <line x1="320" y1="74" x2="385" y2="74" stroke="#38BDF8" stroke-width="2.5"/>
+              <rect x="385" y="45" width="110" height="58" rx="8" fill="#0F172A" stroke="#F59E0B" stroke-width="2"/>
+              <text x="440" y="70" fill="#FCD34D" font-size="11" text-anchor="middle">實際輸出 Vout</text>
+              <text x="440" y="90" fill="#FFFFFF" font-size="16" font-weight="800" text-anchor="middle">${vout.toFixed(2)} V</text>
+
+              <path d="M 440 103 L 440 135 L 262 135 L 262 103" fill="none" stroke="#A78BFA" stroke-width="2" stroke-dasharray="5 3"/>
+              <text x="350" y="128" fill="#DDD6FE" font-size="11" text-anchor="middle">負回授監控線（把誤差拉回來）</text>
+            </svg>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-2 flex-1 min-w-[230px]">
+              <button id="g-dec" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">−</button>
+              <div class="flex-1">
+                <div class="flex justify-between text-xs font-mono mb-1"><span>迴路增益 Gain</span><strong>${gain}x</strong></div>
+                <input id="g-s" type="range" min="1" max="40" step="1" value="${gain}" class="big-slider w-full"/>
+              </div>
+              <button id="g-inc" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">+</button>
+            </div>
+            <button id="v-22" type="button" class="px-5 py-2.5 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-xs font-bold cursor-pointer">送電驗證</button>
+          </div>
+          <div id="m-22" class="mt-2.5 text-xs text-[var(--muted-foreground)]"></div>
+        `;
+        document.getElementById("g-s").oninput = (e) => { gain = parseInt(e.target.value, 10); draw(); };
+        document.getElementById("g-dec").onclick = () => { gain = Math.max(1, gain - 2); draw(); };
+        document.getElementById("g-inc").onclick = () => { gain = Math.min(40, gain + 2); draw(); };
+        document.getElementById("v-22").onclick = () => {
+          const m = document.getElementById("m-22");
+          if (Math.abs(vout - 1.2) <= 0.03) {
+            m.textContent = `Vout = ${vout.toFixed(2)}V 已穩住！請完成下方一句話直覺確認。`;
+            m.className = "mt-2.5 text-xs text-emerald-500 font-semibold";
+            showConceptCheck(st);
+          } else {
+            loseHp();
+            m.textContent = `目前 Vout = ${vout.toFixed(2)}V，離 1.20V 還差一點，再把迴路增益調高。`;
+            m.className = "mt-2.5 text-xs text-rose-500 font-medium";
+          }
+        };
+      }
+      draw();
+    }
+
+    /* --- 3-1: CMOS Inverter with Live Current Particles --- */
+    function mount3_1(st) {
+      let inp = 0, seen0 = true, seen1 = false, offset = 0;
+      const sim = document.getElementById("sim-area");
+      const isPipe = state.viewMode === "pipe";
+
+      sim.innerHTML = `
+        <div class="rounded-lg bg-slate-950 p-4 mb-4">
+          <svg id="svg-31" viewBox="0 0 520 205" class="w-full h-auto"></svg>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <button id="b-inv" type="button" class="px-4 py-2 rounded-lg border border-sky-500 bg-sky-500/15 text-sky-500 text-xs font-bold cursor-pointer">切換輸入：目前 IN = 0</button>
+          <button id="v-31" type="button" class="px-5 py-2 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-xs font-bold cursor-pointer">兩種狀態都看懂了，開始確認</button>
+        </div>
+        <div id="m-31" class="mt-2.5 text-xs text-[var(--muted-foreground)]"></div>
+      `;
+
+      document.getElementById("b-inv").onclick = () => {
+        inp = 1 - inp;
+        if (inp === 1) seen1 = true;
+        document.getElementById("b-inv").textContent = `切換輸入：目前 IN = ${inp}`;
+      };
+      document.getElementById("v-31").onclick = () => {
+        if (seen0 && seen1) {
+          showConceptCheck(st);
+        } else {
+          document.getElementById("m-31").textContent = "先點左邊按鈕把 IN 切到 1，看看下拉電流怎麼流進 GND！";
+          document.getElementById("m-31").className = "mt-2.5 text-xs text-amber-500 font-medium";
+        }
+      };
+
+      const svg = document.getElementById("svg-31");
+      function tick() {
+        offset = (offset + 1.4) % 24;
+        const pOn = inp === 0, out = 1 - inp;
+        const dots = [];
+        if (pOn) {
+          for (let y = 24 + offset; y < 104; y += 24) dots.push(`<circle cx="255" cy="${y.toFixed(1)}" r="3.5" fill="#7DD3FC"/>`);
+          for (let x = 255 + offset; x < 375; x += 24) dots.push(`<circle cx="${x.toFixed(1)}" cy="104" r="3.5" fill="#7DD3FC"/>`);
+        } else {
+          for (let y = 104 + offset; y < 184; y += 24) dots.push(`<circle cx="255" cy="${y.toFixed(1)}" r="3.5" fill="#FCD34D"/>`);
+        }
+
+        svg.innerHTML = `
+          <line x1="120" y1="22" x2="400" y2="22" stroke="#F87171" stroke-width="3"/>
+          <text x="260" y="15" fill="#FCA5A5" font-size="12" font-weight="700" text-anchor="middle">${isPipe ? "VDD 頂樓水塔 (1)" : "VDD"}</text>
+
+          <line x1="55" y1="104" x2="150" y2="104" stroke="#F59E0B" stroke-width="2.5"/>
+          <text x="26" y="109" fill="#FCD34D" font-size="13" font-weight="800">IN=${inp}</text>
+          <line x1="150" y1="62" x2="150" y2="146" stroke="#F59E0B" stroke-width="2.5"/>
+          <line x1="150" y1="62" x2="195" y2="62" stroke="#F59E0B" stroke-width="2"/>
+          <circle cx="198" cy="62" r="4.5" fill="#0F172A" stroke="#F59E0B" stroke-width="2"/>
+          <line x1="150" y1="146" x2="202" y2="146" stroke="#F59E0B" stroke-width="2"/>
+
+          <line x1="255" y1="22" x2="255" y2="184" stroke="#334155" stroke-width="${isPipe ? 10 : 3}"/>
+          <rect x="204" y="42" width="102" height="38" rx="6" fill="${pOn ? "rgba(56,189,248,0.22)" : "#1E293B"}" stroke="${pOn ? "#38BDF8" : "#475569"}" stroke-width="2"/>
+          <text x="255" y="65" fill="${pOn ? "#E0F2FE" : "#94A3B8"}" font-size="11" font-weight="700" text-anchor="middle">${isPipe ? "上水閥" : "PMOS"} (${pOn ? "開" : "關"})</text>
+
+          <rect x="204" y="126" width="102" height="38" rx="6" fill="${!pOn ? "rgba(245,158,11,0.22)" : "#1E293B"}" stroke="${!pOn ? "#F59E0B" : "#475569"}" stroke-width="2"/>
+          <text x="255" y="149" fill="${!pOn ? "#FEF3C7" : "#94A3B8"}" font-size="11" font-weight="700" text-anchor="middle">${isPipe ? "下排水閥" : "NMOS"} (${!pOn ? "開" : "關"})</text>
+
+          <line x1="255" y1="104" x2="380" y2="104" stroke="#38BDF8" stroke-width="3"/>
+          ${dots.join("")}
+          <rect x="380" y="82" width="96" height="44" rx="8" fill="#0F172A" stroke="#38BDF8" stroke-width="2"/>
+          <text x="428" y="109" fill="#FFFFFF" font-size="15" font-weight="800" text-anchor="middle">OUT = ${out}</text>
+
+          <line x1="120" y1="184" x2="400" y2="184" stroke="#94A3B8" stroke-width="3"/>
+          <text x="260" y="200" fill="#CBD5E1" font-size="12" font-weight="700" text-anchor="middle">${isPipe ? "GND 排水溝 (0)" : "GND"}</text>
+        `;
+        animId = requestAnimationFrame(tick);
+      }
+      tick();
+    }
+
+    /* --- 3-2: 2:1 MUX Inside Transmission Gates --- */
+    function mount3_2(st) {
+      let sel = 0, a = 0, b = 0, offset = 0;
+      const sim = document.getElementById("sim-area");
+
+      sim.innerHTML = `
+        <div class="rounded-lg bg-slate-950 p-4 mb-4">
+          <svg id="svg-32" viewBox="0 0 540 195" class="w-full h-auto"></svg>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap gap-2">
+            <button id="m-a" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-bold cursor-pointer">Data A = 0</button>
+            <button id="m-b" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-bold cursor-pointer">Data B = 0</button>
+            <button id="m-s" type="button" class="px-3 py-1.5 rounded-lg border border-amber-500 bg-amber-500/15 text-amber-500 text-xs font-bold cursor-pointer">SEL = 0（開 A 門）</button>
+          </div>
+          <button id="v-32" type="button" class="px-5 py-2 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-xs font-bold cursor-pointer">送電驗證</button>
+        </div>
+        <div id="m-32" class="mt-2.5 text-xs text-[var(--muted-foreground)]"></div>
+      `;
+
+      document.getElementById("m-a").onclick = () => { a = 1 - a; document.getElementById("m-a").textContent = `Data A = ${a}`; };
+      document.getElementById("m-b").onclick = () => { b = 1 - b; document.getElementById("m-b").textContent = `Data B = ${b}`; };
+      document.getElementById("m-s").onclick = () => { sel = 1 - sel; document.getElementById("m-s").textContent = `SEL = ${sel}（開 ${sel === 0 ? "A" : "B"} 門）`; };
+      document.getElementById("v-32").onclick = () => {
+        const m = document.getElementById("m-32");
+        if (sel === 1 && b === 1) {
+          m.textContent = "Data B = 1 成功穿過傳輸閘 B！請完成下方一句話直覺確認。";
+          m.className = "mt-2.5 text-xs text-emerald-500 font-semibold";
+          showConceptCheck(st);
+        } else {
+          loseHp();
+          m.textContent = "目標是讓「Data B = 1」且「SEL 打開 B 門」送到輸出 OUT = 1。";
+          m.className = "mt-2.5 text-xs text-rose-500 font-medium";
+        }
+      };
+
+      const svg = document.getElementById("svg-32");
+      function tick() {
+        offset = (offset + 1.6) % 24;
+        const out = sel === 0 ? a : b;
+        const yPath = sel === 0 ? 68 : 132;
+        const dots = [];
+        for (let x = 50 + offset; x < 375; x += 24) {
+          dots.push(`<circle cx="${x.toFixed(1)}" cy="${yPath}" r="3.3" fill="#7DD3FC"/>`);
+        }
+        svg.innerHTML = `
+          <polygon points="125,18 395,42 395,156 125,180" fill="rgba(15,23,42,0.7)" stroke="#475569" stroke-dasharray="6 4" stroke-width="1.8"/>
+          <line x1="48" y1="68" x2="375" y2="68" stroke="${sel === 0 ? "#38BDF8" : "#334155"}" stroke-width="${sel === 0 ? 3.5 : 2}"/>
+          <text x="14" y="73" fill="#E2E8F0" font-size="13" font-weight="700">A:${a}</text>
+          <rect x="155" y="48" width="165" height="40" rx="6" fill="${sel === 0 ? "rgba(56,189,248,0.2)" : "#1E293B"}" stroke="${sel === 0 ? "#38BDF8" : "#475569"}" stroke-width="2"/>
+          <text x="237" y="72" fill="#E2E8F0" font-size="11" font-weight="700" text-anchor="middle">傳輸閘 A (${sel === 0 ? "開門放行" : "關門阻擋"})</text>
+
+          <line x1="48" y1="132" x2="375" y2="132" stroke="${sel === 1 ? "#38BDF8" : "#334155"}" stroke-width="${sel === 1 ? 3.5 : 2}"/>
+          <text x="14" y="137" fill="#E2E8F0" font-size="13" font-weight="700">B:${b}</text>
+          <rect x="155" y="112" width="165" height="40" rx="6" fill="${sel === 1 ? "rgba(56,189,248,0.2)" : "#1E293B"}" stroke="${sel === 1 ? "#38BDF8" : "#475569"}" stroke-width="2"/>
+          <text x="237" y="136" fill="#E2E8F0" font-size="11" font-weight="700" text-anchor="middle">傳輸閘 B (${sel === 1 ? "開門放行" : "關門阻擋"})</text>
+
+          ${dots.join("")}
+          <line x1="375" y1="${yPath}" x2="430" y2="100" stroke="#38BDF8" stroke-width="3"/>
+          <rect x="430" y="78" width="94" height="44" rx="8" fill="#0F172A" stroke="#38BDF8" stroke-width="2"/>
+          <text x="477" y="105" fill="#FFFFFF" font-size="15" font-weight="800" text-anchor="middle">OUT: ${out}</text>
+        `;
+        animId = requestAnimationFrame(tick);
+      }
+      tick();
+    }
+
+    /* --- 3-3: BOSS CML Differential Pair (Current Steering + Swing) --- */
+    function mount3_3(st) {
+      let steer = "right"; // target: "left"
+      let r = 20; // Ohm, I = 8mA -> target dV = 0.40V => R = 50 Ohm
+      let offset = 0;
+      const sim = document.getElementById("sim-area");
+      const isPipe = state.viewMode === "pipe";
+
+      sim.innerHTML = `
+        <div class="rounded-lg bg-slate-950 p-4 mb-4">
+          <svg id="svg-33" viewBox="0 0 540 220" class="w-full h-auto"></svg>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <button id="b-steer" type="button" class="px-3.5 py-2 rounded-lg border border-amber-500 bg-amber-500/15 text-amber-500 text-xs font-bold cursor-pointer">電流轉向：目前走右邊</button>
+          <div class="flex items-center gap-2 flex-1 min-w-[210px]">
+            <button id="r-d" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">−</button>
+            <div class="flex-1">
+              <div class="flex justify-between text-xs font-mono mb-1"><span>上拉電阻 R</span><strong id="r-t">20 Ω</strong></div>
+              <input id="r-s" type="range" min="10" max="100" step="2" value="${r}" class="big-slider w-full"/>
+            </div>
+            <button id="r-i" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">+</button>
+          </div>
+          <button id="v-33" type="button" class="px-5 py-2.5 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-xs font-bold cursor-pointer">送電驗證</button>
+        </div>
+        <div id="m-33" class="mt-2.5 text-xs text-[var(--muted-foreground)]"></div>
+      `;
+
+      function setR(v) {
+        r = Math.min(100, Math.max(10, v));
+        document.getElementById("r-s").value = r;
+        document.getElementById("r-t").textContent = `${r} Ω`;
+      }
+      document.getElementById("r-s").oninput = (e) => setR(parseInt(e.target.value, 10));
+      document.getElementById("r-d").onclick = () => setR(r - 2);
+      document.getElementById("r-i").onclick = () => setR(r + 2);
+      document.getElementById("b-steer").onclick = () => {
+        steer = steer === "left" ? "right" : "left";
+        document.getElementById("b-steer").textContent = `電流轉向：目前走${steer === "left" ? "左邊" : "右邊"}`;
+      };
+      document.getElementById("v-33").onclick = () => {
+        const dv = 0.008 * r;
+        const m = document.getElementById("m-33");
+        if (steer === "left" && Math.abs(dv - 0.40) <= 0.02) {
+          m.textContent = `成功！電流走左邊且擺幅 ΔV = ${dv.toFixed(2)}V（50Ω 匹配）。請完成下方直覺確認！`;
+          m.className = "mt-2.5 text-xs text-emerald-500 font-semibold";
+          showConceptCheck(st);
+        } else {
+          loseHp();
+          m.textContent = `目前走${steer === "left" ? "左邊" : "右邊"}、ΔV = ${dv.toFixed(2)}V。目標：走左邊且 ΔV = 0.40V（提示：0.008A × R = 0.40V）。`;
+          m.className = "mt-2.5 text-xs text-rose-500 font-medium";
+        }
+      };
+
+      const svg = document.getElementById("svg-33");
+      function tick() {
+        offset = (offset + 1.8) % 24;
+        const leftOn = steer === "left";
+        const dv = 0.008 * r;
+        const activeX = leftOn ? 175 : 365;
+        const dots = [];
+        for (let y = 24 + offset; y < 156; y += 24) dots.push(`<circle cx="${activeX}" cy="${y.toFixed(1)}" r="3.4" fill="#FCD34D"/>`);
+        for (let y = 156 + offset; y < 210; y += 24) dots.push(`<circle cx="270" cy="${y.toFixed(1)}" r="3.4" fill="#FCD34D"/>`);
+
+        svg.innerHTML = `
+          <line x1="90" y1="20" x2="450" y2="20" stroke="#F87171" stroke-width="3"/>
+          <text x="270" y="14" fill="#FCA5A5" font-size="12" font-weight="700" text-anchor="middle">VDD = 1.00 V</text>
+
+          <line x1="175" y1="20" x2="175" y2="156" stroke="${leftOn ? "#F59E0B" : "#334155"}" stroke-width="${leftOn ? 4 : 2}"/>
+          <rect x="135" y="34" width="80" height="28" rx="6" fill="#1E293B" stroke="#38BDF8" stroke-width="1.8"/>
+          <text x="175" y="52" fill="#E2E8F0" font-size="11" font-weight="700" text-anchor="middle">R = ${r}Ω</text>
+          <text x="68" y="84" fill="#E2E8F0" font-size="12" font-weight="700" text-anchor="middle">OUT- = ${(leftOn ? 1 - dv : 1).toFixed(2)}V</text>
+          <rect x="135" y="102" width="80" height="32" rx="6" fill="${leftOn ? "rgba(245,158,11,0.2)" : "#1E293B"}" stroke="${leftOn ? "#F59E0B" : "#475569"}" stroke-width="2"/>
+          <text x="175" y="122" fill="#E2E8F0" font-size="11" font-weight="700" text-anchor="middle">${isPipe ? "左閥" : "左NMOS"} (${leftOn ? "開" : "關"})</text>
+
+          <line x1="365" y1="20" x2="365" y2="156" stroke="${!leftOn ? "#F59E0B" : "#334155"}" stroke-width="${!leftOn ? 4 : 2}"/>
+          <rect x="325" y="34" width="80" height="28" rx="6" fill="#1E293B" stroke="#38BDF8" stroke-width="1.8"/>
+          <text x="365" y="52" fill="#E2E8F0" font-size="11" font-weight="700" text-anchor="middle">R = ${r}Ω</text>
+          <text x="472" y="84" fill="#E2E8F0" font-size="12" font-weight="700" text-anchor="middle">OUT+ = ${(!leftOn ? 1 - dv : 1).toFixed(2)}V</text>
+          <rect x="325" y="102" width="80" height="32" rx="6" fill="${!leftOn ? "rgba(245,158,11,0.2)" : "#1E293B"}" stroke="${!leftOn ? "#F59E0B" : "#475569"}" stroke-width="2"/>
+          <text x="365" y="122" fill="#E2E8F0" font-size="11" font-weight="700" text-anchor="middle">${isPipe ? "右閥" : "右NMOS"} (${!leftOn ? "開" : "關"})</text>
+
+          <line x1="175" y1="156" x2="365" y2="156" stroke="#F59E0B" stroke-width="3"/>
+          <line x1="270" y1="156" x2="270" y2="212" stroke="#F59E0B" stroke-width="4"/>
+          ${dots.join("")}
+          <circle cx="270" cy="184" r="18" fill="#0F172A" stroke="#F59E0B" stroke-width="2"/>
+          <text x="270" y="188" fill="#FCD34D" font-size="11" font-weight="800" text-anchor="middle">8mA</text>
+          <text x="390" y="188" fill="#CBD5E1" font-size="11">目前擺幅 ΔV = ${dv.toFixed(2)} V</text>
+        `;
+        animId = requestAnimationFrame(tick);
+      }
+      tick();
+    }
+
+    document.getElementById("btn-dex").onclick = openDexModal;
+    document.getElementById("dex-close").onclick = () => {
+      document.getElementById("dex-modal").classList.add("hidden");
+      document.getElementById("dex-modal").classList.remove("flex");
+    };
+    document.getElementById("dex-modal").onclick = (e) => {
+      if (e.target.id === "dex-modal") {
+        document.getElementById("dex-modal").classList.add("hidden");
+        document.getElementById("dex-modal").classList.remove("flex");
+      }
+    };
+    document.getElementById("btn-reset").onclick = () => {
+      state = { unlocked: 0, cleared: [], current: 0, hp: 3, xp: 0, viewMode: state.viewMode };
+      saveState();
+      renderAll();
+    };
+
+    renderAll();
+  </script>
+</body>
+</html>
