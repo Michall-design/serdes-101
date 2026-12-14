@@ -98,6 +98,7 @@
         <button id="btn-dex" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-sans font-semibold transition cursor-pointer">
           圖鑑 (<span id="hud-cards">0</span>/4)
         </button>
+        <button id="btn-gm" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-sans font-semibold transition cursor-pointer">GM: 關</button>
         <button id="btn-reset" type="button" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-sans cursor-pointer">
           重玩
         </button>
@@ -138,28 +139,32 @@
   <script>
     const CARDS = {
       drop: {
-        name: "電阻壓降 (V = I × R)",
+        name: "電阻壓降 (Voltage Drop)",
         tag: "1-1 解鎖",
-        metaphor: "電阻就像一段變窄的水管。管徑越窄（R 越大），水流被卡住變慢（I 變小）；水流硬擠過去時水壓會掉下來，這就是壓降。",
-        real: "高速 SerDes 裡的 CML 電路，就是靠控制電流流過上拉電阻產生壓降，來切換輸出 0 與 1。"
+        metaphor: "電阻就像水管中的阻力。當供應電壓固定時，阻力越大，流過整條管路的水量（電流）就越少，電阻兩端則會產生水壓差（電壓降）。",
+        spec: "歐姆定律 I = V / R，電阻兩端壓降 V_R = I × R。在穩態串聯電路中，各處電流相同；電阻增加會使整體迴路電流減小。",
+        real: "高速 SerDes 的 CML 差動對，即是透過控制尾電流在兩分支間轉向，使兩側負載電阻產生不同壓降，形成差動輸出電壓。"
       },
       divider: {
-        name: "串聯分壓 (Voltage Divider)",
+        name: "串聯分壓器 (Voltage Divider)",
         tag: "1-2 解鎖",
-        metaphor: "兩段窄水管串在一起，總水壓會照兩段的「阻力比例」分攤。從中間接出支管，就能切出你要的精準電壓。",
-        real: "晶片裡的參考電壓、LDO 回授網路，到處都是兩顆電阻串起來分壓。"
+        metaphor: "兩段阻力串在一起，總水壓會照兩段的阻力比例分攤。從中間接出支管，就能切出需要的電壓。",
+        spec: "理想空載分壓公式：Vout = Vin × R2 / (R1 + R2)。注意：若輸出端接上負載電阻 R_L，實際分壓需將 R2 替換為並聯等效電阻 R2 // R_L。",
+        real: "晶片裡的參考電壓、LDO 回授網路，常利用分壓電路（Voltage Divider）取得比例回饋電壓。"
       },
       cap: {
-        name: "電容儲能 (Capacitor)",
+        name: "電容器與儲能 (Capacitor)",
         tag: "1-3 解鎖",
-        metaphor: "電容像掛在管線旁的小水塔。水位升高時它先吸水存著，水位掉下去時它補水，所以電壓沒辦法瞬間跳變。",
-        real: "高速走線的寄生電容，就是讓 0/1 切換變慢、訊號變圓弧的主因。"
+        metaphor: "電容器像掛在管線旁的小水塔。水位升高時先吸水存著，水位掉下去時補水，因此電容兩端電壓不能瞬間改變。",
+        spec: "電流與電壓變化率成正比：I = C × (dV/dt)。電路中的寄生電容（Parasitic Capacitance）會與等效電阻共同形成 RC 延遲，影響訊號上升／下降時間。",
+        real: "高速訊號失真除寄生電容外，亦受寄生電阻、寄生電感、傳輸線效應與阻抗不連續共同影響。"
       },
       rc: {
-        name: "RC 時間常數與頻寬",
+        name: "RC 時間常數與頻寬 (RC Time Constant & Bandwidth)",
         tag: "1-4 解鎖",
-        metaphor: "水管越細（R 大）、水塔越大（C 大），灌滿就要越久。如果開關切得比灌水還快，水位就永遠來不及到頂。",
-        real: "集總 RC 是教學簡化模型；實際 28G/112G 高速通道的頻率相依損耗主要來自趨膚效應（Skin Effect）與介電損耗（Dielectric Loss），遠比單一 RC 複雜。"
+        metaphor: "水管越細（R 大）、水塔越大（C 大），灌滿就要越久。如果開關切換比灌水還快，水位就來不及到達頂點。",
+        spec: "時間常數 τ = R × C；一階 RC 低通電路的 -3 dB 截止頻率（Bandwidth）為 fc = 1 / (2πRC)。",
+        real: "集總 RC 為教學簡化模型；實際 28G/112G 高速通道的頻率相依損耗主要來自趨膚效應（Skin Effect）與介電損耗（Dielectric Loss）。"
       }
     };
 
@@ -270,6 +275,7 @@
     }
 
     let state = loadState();
+    let gmMode = localStorage.getItem("serdes_lab_gm") === "1";
     let animId = null;
 
     function loadState() {
@@ -296,6 +302,13 @@
     }
 
     function renderHud() {
+      const gmb = document.getElementById("btn-gm");
+      if (gmb) {
+        gmb.textContent = gmMode ? "GM: 開（全解鎖）" : "GM: 關";
+        gmb.className = gmMode
+          ? "px-2.5 py-1.5 rounded-md border border-amber-500 bg-amber-500/20 text-amber-500 font-sans font-bold transition cursor-pointer"
+          : "px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-sans font-semibold transition cursor-pointer";
+      }
       
       document.getElementById("hud-xp").textContent = state.xp;
       document.getElementById("hud-cards").textContent = state.cleared.length;
@@ -305,7 +318,7 @@
       const map = document.getElementById("world-map");
       map.innerHTML = "";
       STAGES.forEach((st) => {
-        const locked = st.id > state.unlocked;
+        const locked = gmMode ? false : (st.id > state.unlocked);
         const cleared = state.cleared.includes(st.id);
         const active = st.id === state.current;
 
@@ -371,11 +384,15 @@
       document.getElementById("dex-title").textContent = c.name;
       document.getElementById("dex-body").innerHTML = `
         <div class="p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
-          <div class="text-xs font-mono text-[var(--muted-foreground)] mb-1">ANALOGY / 白話比喻</div>
+          <div class="text-xs font-mono text-amber-500 font-bold mb-1">LAYER 1 · 直覺比喻 (ANALOGY)</div>
           <p class="leading-relaxed">${c.metaphor}</p>
         </div>
         <div class="p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
-          <div class="text-xs font-mono text-[var(--muted-foreground)] mb-1">IN SERDES / 跟高速晶片的關係</div>
+          <div class="text-xs font-mono text-sky-400 font-bold mb-1">LAYER 2 · 正式工程定義 (ENGINEERING SPEC)</div>
+          <p class="leading-relaxed font-mono text-xs sm:text-sm">${c.spec || ""}</p>
+        </div>
+        <div class="p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-xs font-mono text-emerald-500 font-bold mb-1">LAYER 3 · SerDes / IC 實務 (IN SERDES)</div>
           <p class="leading-relaxed">${c.real}</p>
         </div>
       `;
@@ -388,7 +405,7 @@
       document.getElementById("dex-title").textContent = `名詞圖解字卡收藏 (${state.cleared.length}/4)`;
       document.getElementById("dex-body").innerHTML = STAGES.map((st) => {
         const c = CARDS[st.cardId];
-        const owned = state.cleared.includes(st.id);
+        const owned = gmMode || state.cleared.includes(st.id);
         return `
           <div class="p-3.5 rounded-lg border ${owned ? "border-[var(--border)] bg-[var(--background)]" : "border-dashed border-[var(--border)] opacity-50"}">
             <div class="flex items-center justify-between mb-1">
@@ -595,10 +612,12 @@
 
       function tick() {
         const iMa = 3.6 / r; // 0.6 mA to 6.0 mA
-        offset = (offset + iMa * 0.55) % 28;
+        const spacing = Math.max(12, Math.min(54, Math.round(46 / Math.max(0.5, iMa))));
+        offset = (offset + 1.1) % spacing;
+        const dotR = Math.min(4.8, Math.max(2.4, 2.2 + iMa * 0.45));
         const dots = [];
-        for (let x = 115 + offset; x < 410; x += 28) {
-          dots.push(`<circle cx="${x.toFixed(1)}" cy="82" r="3.5" fill="#7DD3FC"/>`);
+        for (let x = 115 + offset; x < 410; x += spacing) {
+          dots.push(`<circle cx="${x.toFixed(1)}" cy="82" r="${dotR.toFixed(1)}" fill="#7DD3FC"/>`);
         }
 
         svg.innerHTML = `
@@ -613,7 +632,7 @@
           <rect x="415" y="50" width="105" height="64" rx="8" fill="#0F172A" stroke="#38BDF8" stroke-width="2"/>
           <text x="467" y="74" fill="#94A3B8" font-size="11" text-anchor="middle">電流表 I</text>
           <text x="467" y="98" fill="#FFFFFF" font-size="16" font-weight="800" text-anchor="middle">${iMa.toFixed(2)} mA</text>
-          <text x="270" y="144" fill="#94A3B8" font-size="12" text-anchor="middle">粒子速度即時反應電流大小（目前未驗證，不劇透結果）</text>
+          <text x="270" y="144" fill="#94A3B8" font-size="12" text-anchor="middle">粒子密度即時反應迴路電流大小（穩態串聯各處電流相同）</text>
         `;
         animId = requestAnimationFrame(tick);
       }
@@ -696,11 +715,12 @@
       function tick() {
         const iMa = 3.6 / (r1 + r2);
         const vout = 3.6 * (r2 / (r1 + r2));
-        offset = (offset + iMa * 0.7) % 24;
-
+        const spacing = Math.max(12, Math.min(48, Math.round(36 / Math.max(0.4, iMa))));
+        offset = (offset + 1.0) % spacing;
+        const dotR = Math.min(4.5, Math.max(2.3, 2.2 + iMa * 0.5));
         const dots = [];
-        for (let y = 26 + offset; y < 186; y += 24) {
-          dots.push(`<circle cx="195" cy="${y.toFixed(1)}" r="3.2" fill="#7DD3FC"/>`);
+        for (let y = 26 + offset; y < 186; y += spacing) {
+          dots.push(`<circle cx="195" cy="${y.toFixed(1)}" r="${dotR.toFixed(1)}" fill="#7DD3FC"/>`);
         }
 
         // Vertical resistor helper (rotated or narrow vertical pipe)
@@ -748,49 +768,74 @@
     function mountStage3(st) {
       let level = 0, mode = "idle", reachedHigh = false;
       const sim = document.getElementById("sim-area");
+      const isPipe = state.viewMode === "pipe";
 
-      function draw() {
-        const barH = Math.round(level * 0.9);
-        sim.innerHTML = `
-          <div class="rounded-lg bg-slate-950 p-4 mb-4">
-            <svg viewBox="0 0 520 165" class="w-full h-auto">
+      // Render DOM & buttons ONCE so clicks are never dropped during animation
+      sim.innerHTML = `
+        <div class="rounded-lg bg-slate-950 p-4 mb-4">
+          <svg id="svg-13" viewBox="0 0 520 175" class="w-full h-auto">
+            ${isPipe ? `
               <rect x="210" y="24" width="100" height="100" rx="8" fill="#0F172A" stroke="#38BDF8" stroke-width="2.5"/>
-              <rect x="213" y="${121 - barH}" width="94" height="${barH}" rx="5" fill="rgba(56,189,248,0.45)"/>
-              <text x="260" y="79" fill="#FFFFFF" font-size="18" font-weight="800" text-anchor="middle">${Math.round(level)}%</text>
-              <text x="260" y="148" fill="#94A3B8" font-size="12" text-anchor="middle">
-                ${reachedHigh ? "已充飽 90%！現在切到放電排到 10% 以下" : "步驟 1：切到充電，讓電容充到 90% 以上"}
-              </text>
-            </svg>
-          </div>
-          <div class="flex flex-wrap gap-3">
-            <button id="b-chg" type="button" class="px-4 py-2 rounded-lg border font-bold text-xs cursor-pointer ${mode === "charge" ? "border-sky-500 bg-sky-500/15 text-sky-500" : "border-[var(--border)] bg-[var(--card)]"}">接往 VDD（充電）</button>
-            <button id="b-dis" type="button" class="px-4 py-2 rounded-lg border font-bold text-xs cursor-pointer ${mode === "discharge" ? "border-amber-500 bg-amber-500/15 text-amber-500" : "border-[var(--border)] bg-[var(--card)]"}">接往 GND（放電）</button>
-          </div>
-        `;
-        document.getElementById("b-chg").onclick = () => { mode = "charge"; };
-        document.getElementById("b-dis").onclick = () => { mode = "discharge"; };
+              <rect id="cap-bar" x="213" y="121" width="94" height="0" rx="5" fill="rgba(56,189,248,0.45)"/>
+            ` : `
+              <line x1="260" y1="20" x2="260" y2="62" stroke="#38BDF8" stroke-width="3"/>
+              <line x1="220" y1="62" x2="300" y2="62" stroke="#38BDF8" stroke-width="4"/>
+              <line x1="220" y1="82" x2="300" y2="82" stroke="#38BDF8" stroke-width="4"/>
+              <line x1="260" y1="82" x2="260" y2="124" stroke="#94A3B8" stroke-width="3"/>
+              <rect x="330" y="34" width="16" height="80" rx="4" fill="#0F172A" stroke="#38BDF8" stroke-width="1.5"/>
+              <rect id="cap-bar" x="332" y="112" width="12" height="0" rx="2" fill="#38BDF8"/>
+            `}
+            <text id="cap-pct" x="${isPipe ? 260 : 405}" y="79" fill="#FFFFFF" font-size="18" font-weight="800" text-anchor="middle">0%</text>
+            <text id="cap-hint" x="260" y="156" fill="#94A3B8" font-size="12" text-anchor="middle">步驟 1：按「接往 VDD（充電）」讓電容充到 90% 以上</text>
+          </svg>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <button id="b-chg" type="button" class="px-4 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] font-bold text-xs cursor-pointer">接往 VDD（充電）</button>
+          <button id="b-dis" type="button" class="px-4 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] font-bold text-xs cursor-pointer">接往 GND（放電）</button>
+        </div>
+      `;
+
+      const bar = document.getElementById("cap-bar");
+      const pctEl = document.getElementById("cap-pct");
+      const hintEl = document.getElementById("cap-hint");
+      const btnChg = document.getElementById("b-chg");
+      const btnDis = document.getElementById("b-dis");
+
+      function updateBtns() {
+        btnChg.className = "px-4 py-2.5 rounded-lg border font-bold text-xs cursor-pointer " + (mode === "charge" ? "border-sky-500 bg-sky-500/15 text-sky-500" : "border-[var(--border)] bg-[var(--card)]");
+        btnDis.className = "px-4 py-2.5 rounded-lg border font-bold text-xs cursor-pointer " + (mode === "discharge" ? "border-amber-500 bg-amber-500/15 text-amber-500" : "border-[var(--border)] bg-[var(--card)]");
       }
+
+      btnChg.onclick = () => { mode = "charge"; updateBtns(); };
+      btnDis.onclick = () => { mode = "discharge"; updateBtns(); };
 
       let last = performance.now();
       function tick(now) {
-        if (now - last > 80) {
+        if (now - last > 60) {
           last = now;
           if (mode === "charge") {
-            level += (100 - level) * 0.14;
+            level += (100 - level) * 0.12;
             if (level >= 90) reachedHigh = true;
-            draw();
           } else if (mode === "discharge") {
-            level -= level * 0.14;
-            draw();
+            level -= level * 0.12;
             if (reachedHigh && level <= 10) {
               mode = "idle";
+              updateBtns();
               showConceptCheck(st);
             }
           }
+          const maxH = isPipe ? 94 : 76;
+          const baseY = isPipe ? 121 : 112;
+          const h = Math.round((level / 100) * maxH);
+          bar.setAttribute("height", h);
+          bar.setAttribute("y", baseY - h);
+          pctEl.textContent = Math.round(level) + "%";
+          hintEl.textContent = reachedHigh
+            ? "已充飽 90%！現在按「接往 GND（放電）」將電位排到 10% 以下"
+            : "步驟 1：按「接往 VDD（充電）」讓電容充到 90% 以上";
         }
         animId = requestAnimationFrame(tick);
       }
-      draw();
       animId = requestAnimationFrame(tick);
     }
 
@@ -873,6 +918,16 @@
         document.getElementById("dex-modal").classList.add("hidden");
         document.getElementById("dex-modal").classList.remove("flex");
       }
+    };
+    document.getElementById("btn-gm").onclick = () => {
+      gmMode = !gmMode;
+      try { localStorage.setItem("serdes_lab_gm", gmMode ? "1" : "0"); } catch(e) {}
+      const b = document.getElementById("btn-gm");
+      b.textContent = gmMode ? "GM: 開（全解鎖）" : "GM: 關";
+      b.className = gmMode
+        ? "px-2.5 py-1.5 rounded-md border border-amber-500 bg-amber-500/20 text-amber-500 font-sans font-bold transition cursor-pointer"
+        : "px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-sans font-semibold transition cursor-pointer";
+      renderMap();
     };
     document.getElementById("btn-reset").onclick = () => {
       state = { unlocked: 0, cleared: [], current: 0, hp: 3, xp: 0, viewMode: state.viewMode };

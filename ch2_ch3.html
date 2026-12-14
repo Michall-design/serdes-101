@@ -92,6 +92,7 @@
         <button id="btn-dex" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-sans font-semibold transition cursor-pointer">
           圖鑑 (<span id="hud-cards">0</span>/5)
         </button>
+        <button id="btn-gm" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-sans font-semibold transition cursor-pointer">GM: 關</button>
         <button id="btn-reset" type="button" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-sans cursor-pointer">
           重玩
         </button>
@@ -132,34 +133,39 @@
   <script>
     const CARDS = {
       filter: {
-        name: "低通與高通濾波器",
+        name: "低通與高通濾波器 (Low-pass / High-pass Filter)",
         tag: "2-1 解鎖",
-        metaphor: "PCB 走線像一堵厚牆，低音（低頻）穿得過去、高音（高頻）被吃掉，這叫「低通」。等化器則是把高音拉回來，叫「高通補償」。",
-        real: "RX CTLE 的高頻提升類似高通濾波；TX FFE 則是有限脈衝響應（FIR）濾波，其頻率響應由 Tap 係數決定，兩者常搭配對抗通道低通衰減。"
+        metaphor: "PCB 走線像一堵厚牆，低音（低頻）較容易穿過、高音（高頻）衰減較多（通道損耗的簡化直覺）。",
+        spec: "低通濾波器（Low-pass Filter）衰減高頻成分；等化器（Equalizer）則透過零極點配置提供高頻增益提升（High-frequency Peaking），不一定像理想高通濾波器完全阻隔 DC。",
+        real: "RX CTLE 的高頻提升類似高通特性；TX FFE 則是有限脈衝響應（FIR）濾波，其頻率響應由 Tap 係數決定，兩者常搭配補償通道損耗。"
       },
       feedback: {
         name: "負回授 (Negative Feedback)",
         tag: "2-2 解鎖",
-        metaphor: "就像冷氣恆溫器：設定 25 度，房間變熱就加強吹冷氣、變冷就關小，不斷把輸出「拉回目標值」。",
-        real: "晶片裡的 LDO 穩壓器、PLL 鎖相迴路、CDR 時脈回復，全都是靠負回授才能穩如泰山。"
+        metaphor: "像冷氣恆溫器：設定 25 度，房間變熱就加強製冷、變冷就關小，持續把輸出拉回目標值。",
+        spec: "負回授並非必然穩定，設計時須評估迴路增益（Loop Gain）、相位裕度（Phase Margin）、增益裕度（Gain Margin）與迴路頻寬（Loop Bandwidth），避免振盪。",
+        real: "LDO 用負回授穩定輸出電壓；PLL 用於追蹤參考時脈相位／頻率；CDR 則用於回復時脈並追蹤資料相位。"
       },
       cmos: {
-        name: "CMOS 反相器（上拉／下拉）",
+        name: "CMOS 反相器 (CMOS Inverter)",
         tag: "3-1 解鎖",
-        metaphor: "上面是「給 0 才開」的頂樓水閥（PMOS，負責上拉到 1），下面是「給 1 才開」的底部排水閥（NMOS，負責下拉到 0）。兩顆永遠一開一關。",
-        real: "所有數位 IC 的起點。看到一顆有圓圈的 MOS 疊在沒圓圈的 MOS 上面，就是反相器。"
+        metaphor: "上方是「給 0 導通」的 PMOS 上拉水閥，下方是「給 1 導通」的 NMOS 下拉排水閥。",
+        spec: "在穩態邏輯條件下，PMOS 與 NMOS 由互補輸入控制，一顆導通、一顆截止；但在輸入切換過程中，兩者可能短暫同時部分導通，產生短路電流（Short-circuit Current）。",
+        real: "數位積體電路的基本邏輯單元，也是理解上拉（Pull-up）與下拉（Pull-down）網路的起點。"
       },
       mux: {
-        name: "傳輸閘 2:1 MUX",
+        name: "傳輸閘多工器 (Transmission Gate 2:1 MUX)",
         tag: "3-2 解鎖",
-        metaphor: "梯形符號裡面其實是兩道「雙向自動門（PMOS 並聯 NMOS）」。SEL 決定開哪一道門，讓 A 或 B 的電流直接流向輸出。",
-        real: "SerDes 把多條慢速線合併成一條高速線（Serializer），就是靠多級 2:1 MUX 疊出來的。"
+        metaphor: "梯形符號內部由兩組雙向開關組成，透過互補控制訊號決定讓輸入 A 或 B 的電壓訊號傳遞至輸出端。",
+        spec: "傳輸閘（Transmission Gate）由 PMOS 與 NMOS 並聯組成，能雙向無損傳遞高電平與低電平電壓訊號，需搭配互補控制訊號（SEL 與反相 SEL）操作。",
+        real: "Serializer 常使用多級資料選擇電路將多路平行資料轉為高速串列資料，2:1 MUX（Multiplexer）是常見實作之一。"
       },
       cml: {
-        name: "CML 差動對（電流轉向）",
+        name: "CML 差動對 (Current-Mode Logic Differential Pair)",
         tag: "3-3 解鎖",
-        metaphor: "底下裝一顆永遠運轉的定速抽水馬達（尾電流 I），上面兩顆開關只負責把水流「導向左邊或右邊」。有水流過上拉電阻 R 的那一邊就會壓降變 0。",
-        real: "數十 Gbps 高速 SerDes 最常見的電路語言。擺幅 ΔV = I × R，通常只有 300~500 mV，切換速度極快。"
+        metaphor: "底下有固定抽水的尾電流源（Tail Current Source），上方差動對只負責將電流導向左側或右側負載電阻。",
+        spec: "有電流流過負載電阻 R_L 會產生壓降 V_drop = I_tail × R_L，該側輸出降至 VDD - I_tail × R_L（並非 0V）。理想對稱 CML 單端擺幅約 I_tail × R_L，兩穩態間的差動峰對峰變化量約 2 × I_tail × R_L。",
+        real: "因尾電流恆定不需大幅充放電，CML 廣泛應用於數十 Gbps 高速 SerDes 緩衝器與多工器。"
       }
     };
 
@@ -170,11 +176,11 @@
         name: "高頻補償（濾波器）",
         cardId: "filter",
         xp: 120,
-        brief: "目前訊號在 16 GHz 高頻下，被 PCB 通道（低通）吃掉了大半振幅。調整「高通補償增益」，讓輸出振幅回到 85% ~ 105% 之間，再按「送電驗證」。",
+        brief: "目前訊號在 16 GHz 高頻下，被 PCB 通道（低通）吃掉了大半振幅。調整「高頻增益提升」，讓輸出振幅回到 85% ~ 105% 之間，再按「送電驗證」。",
         termKey: "filter",
         termLabel: "濾波器字卡",
         check: {
-          q: "一句話直覺確認：為什麼 SerDes 接收端需要「高通」等化器？",
+          q: "一句話直覺確認：為什麼 SerDes 接收端需要具有高頻增益提升特性的等化器？",
           opts: ["因為通道像低通濾波器會衰減高頻，需靠高頻提升補償", "因為接收端硬體無法處理低頻，必須將低頻成分濾除", "因為高通濾波結構不需要消耗電流，能大幅降低功耗"],
           ans: 0
         }
@@ -285,6 +291,7 @@
     }
 
     let state = loadState();
+    let gmMode = localStorage.getItem("serdes_lab_gm") === "1";
     let animId = null;
 
     function loadState() {
@@ -311,6 +318,13 @@
     }
 
     function renderHud() {
+      const gmb = document.getElementById("btn-gm");
+      if (gmb) {
+        gmb.textContent = gmMode ? "GM: 開（全解鎖）" : "GM: 關";
+        gmb.className = gmMode
+          ? "px-2.5 py-1.5 rounded-md border border-amber-500 bg-amber-500/20 text-amber-500 font-sans font-bold transition cursor-pointer"
+          : "px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-sans font-semibold transition cursor-pointer";
+      }
       
       document.getElementById("hud-xp").textContent = state.xp;
       document.getElementById("hud-cards").textContent = state.cleared.length;
@@ -320,7 +334,7 @@
       const map = document.getElementById("world-map");
       map.innerHTML = "";
       STAGES.forEach((st) => {
-        const locked = st.id > state.unlocked;
+        const locked = gmMode ? false : (st.id > state.unlocked);
         const cleared = state.cleared.includes(st.id);
         const active = st.id === state.current;
 
@@ -384,11 +398,15 @@
       document.getElementById("dex-title").textContent = c.name;
       document.getElementById("dex-body").innerHTML = `
         <div class="p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
-          <div class="text-xs font-mono text-[var(--muted-foreground)] mb-1">ANALOGY / 白話比喻</div>
+          <div class="text-xs font-mono text-amber-500 font-bold mb-1">LAYER 1 · 直覺比喻 (ANALOGY)</div>
           <p class="leading-relaxed">${c.metaphor}</p>
         </div>
         <div class="p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
-          <div class="text-xs font-mono text-[var(--muted-foreground)] mb-1">IN SERDES / 跟高速晶片的關係</div>
+          <div class="text-xs font-mono text-sky-400 font-bold mb-1">LAYER 2 · 正式工程定義 (ENGINEERING SPEC)</div>
+          <p class="leading-relaxed font-mono text-xs sm:text-sm">${c.spec || ""}</p>
+        </div>
+        <div class="p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-xs font-mono text-emerald-500 font-bold mb-1">LAYER 3 · SerDes / IC 實務 (IN SERDES)</div>
           <p class="leading-relaxed">${c.real}</p>
         </div>
       `;
@@ -401,7 +419,7 @@
       document.getElementById("dex-title").textContent = `名詞圖解字卡收藏 (${state.cleared.length}/5)`;
       document.getElementById("dex-body").innerHTML = STAGES.map((st) => {
         const c = CARDS[st.cardId];
-        const owned = state.cleared.includes(st.id);
+        const owned = gmMode || state.cleared.includes(st.id);
         return `
           <div class="p-3.5 rounded-lg border ${owned ? "border-[var(--border)] bg-[var(--background)]" : "border-dashed border-[var(--border)] opacity-50"}">
             <div class="flex items-center justify-between mb-1">
@@ -525,7 +543,7 @@
             <div class="flex items-center gap-2 flex-1 min-w-[230px]">
               <button id="b-dec" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">−</button>
               <div class="flex-1">
-                <div class="flex justify-between text-xs font-mono mb-1"><span>高通補償增益</span><strong>+${boost.toFixed(1)} dB</strong></div>
+                <div class="flex justify-between text-xs font-mono mb-1"><span>高頻增益提升</span><strong>+${boost.toFixed(1)} dB</strong></div>
                 <input id="b-s" type="range" min="0" max="15" step="0.5" value="${boost}" class="big-slider w-full"/>
               </div>
               <button id="b-inc" type="button" class="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] font-mono font-bold cursor-pointer">+</button>
@@ -841,7 +859,7 @@
           ${dots.join("")}
           <circle cx="270" cy="184" r="18" fill="#0F172A" stroke="#F59E0B" stroke-width="2"/>
           <text x="270" y="188" fill="#FCD34D" font-size="11" font-weight="800" text-anchor="middle">8mA</text>
-          <text x="390" y="188" fill="#CBD5E1" font-size="11">目前擺幅 ΔV = ${dv.toFixed(2)} V</text>
+          <text x="390" y="188" fill="#CBD5E1" font-size="11">單端擺幅 ${dv.toFixed(2)}V ｜ 差動峰對峰 ${(dv*2).toFixed(2)}V</text>
         `;
         animId = requestAnimationFrame(tick);
       }
@@ -858,6 +876,16 @@
         document.getElementById("dex-modal").classList.add("hidden");
         document.getElementById("dex-modal").classList.remove("flex");
       }
+    };
+    document.getElementById("btn-gm").onclick = () => {
+      gmMode = !gmMode;
+      try { localStorage.setItem("serdes_lab_gm", gmMode ? "1" : "0"); } catch(e) {}
+      const b = document.getElementById("btn-gm");
+      b.textContent = gmMode ? "GM: 開（全解鎖）" : "GM: 關";
+      b.className = gmMode
+        ? "px-2.5 py-1.5 rounded-md border border-amber-500 bg-amber-500/20 text-amber-500 font-sans font-bold transition cursor-pointer"
+        : "px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-sans font-semibold transition cursor-pointer";
+      renderMap();
     };
     document.getElementById("btn-reset").onclick = () => {
       state = { unlocked: 0, cleared: [], current: 0, hp: 3, xp: 0, viewMode: state.viewMode };

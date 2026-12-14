@@ -92,6 +92,7 @@
         <button id="btn-dex" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-sans font-semibold transition cursor-pointer">
           圖鑑 (<span id="hud-cards">0</span>/6)
         </button>
+        <button id="btn-gm" type="button" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-sans font-semibold transition cursor-pointer">GM: 關</button>
         <button id="btn-reset" type="button" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-sans cursor-pointer">
           重玩
         </button>
@@ -132,58 +133,67 @@
   <script>
     const CARDS = {
       term: {
-        name: "50Ω 終端匹配與反射",
+        name: "終端匹配與反射 (Termination & Reflection)",
         tag: "4-1 解鎖",
-        metaphor: "高速訊號像水道裡的水波。如果水道末端突然堵死或太寬，水波會撞牆反彈回來干擾後面的波；裝上剛好匹配的消波塊（50Ω 電阻），波就能被完整吸收。",
-        real: "幾乎所有高速 SerDes 的 TX 與 RX 腳位旁，都會看到 50Ω 終端匹配電阻（差動為 100Ω）。"
+        metaphor: "高速訊號像水道中的水波，末端若阻抗不匹配會撞牆反彈；加上匹配的終端電阻能吸收能量、降低反射。",
+        spec: "反射係數 Γ = (R_term - Z0) / (R_term + Z0)。常見單端特性阻抗為 50Ω，差動特性阻抗為 100Ω；實際終端位置（TX/RX/片內）與 AC/DC Coupling 依介面規範而定。",
+        real: "高速 SerDes 通道普遍採用阻抗匹配設計以維持訊號完整性（Signal Integrity）。"
       },
       isi: {
-        name: "碼間干擾 (ISI)",
+        name: "碼間干擾 (Inter-Symbol Interference, ISI)",
         tag: "4-2 解鎖",
-        metaphor: "在回音很大的大禮堂講話太快，上一個字的尾音還沒散，下一個字就疊上來，最後聽眾只聽到一團糊掉的聲音。",
-        real: "通道損耗讓一個 bit 的脈衝拖出長尾巴，蓋到下一個 bit 身上，這就是眼圖閉合的主因。"
+        metaphor: "像在回音大的禮堂講話太快，上一個字的尾音還沒散，下一個字就疊上來造成模糊。",
+        spec: "通道的頻率相依插入損耗（Insertion Loss）會改變脈衝響應（Impulse Response），使單一符號的響應展寬並延伸至相鄰單位間隔（Unit Interval, UI），形成前游標（Pre-cursor）與後游標（Post-cursor）ISI。",
+        real: "ISI 是造成高速眼圖開口縮小的主要因素之一，需仰賴 TX/RX 等化器補償。"
       },
       ffe: {
-        name: "TX FFE（前饋等化器）",
+        name: "前饋等化器 (Feed-Forward Equalizer, FFE)",
         tag: "5-1 解鎖",
-        metaphor: "知道禮堂有回音，講話的人在發音後立刻補一個「反向抵銷波」，讓尾音在到達聽眾耳朵時剛好歸零。",
-        real: "TX Driver 被切成 Main Tap 與 Post-tap 並聯，透過減去前一個 bit 的比例來預先消除 ISI。"
+        metaphor: "預先調整發射波形，像知道禮堂有回音而提前做波形整形，讓抵達接收端的訊號更清晰。",
+        spec: "本質為有限脈衝響應（FIR）濾波器：y[n] = Σ c_k · x[n-k]，透過主游標（Main Tap）、前游標（Pre-tap）與後游標（Post-tap）權重對相鄰符號加權組合（本關為單一 Post-tap 簡化模型）。",
+        real: "實際 Tap 數量與權重係數依通道損耗與介面規格（如 PCIe / IEEE 802.3）決定。"
       },
       ctle: {
-        name: "RX CTLE（連續時間線性等化器）",
+        name: "連續時間線性等化器 (CTLE)",
         tag: "5-2 解鎖",
-        metaphor: "在差動對底下並聯一組電阻 R 與電容 C：低頻乖乖走電阻（放大少），高頻直接抄電容的捷徑（放大多），把被通道吃掉的高頻拉回來。",
-        real: "在 RX 第一級看到差動對底下並聯 RC，是實務上常見的 CTLE 架構之一。"
+        metaphor: "在接收端針對被通道衰減的高頻頻段進行增益提升，讓閉合的眼圖重新張開。",
+        spec: "CTLE（Continuous-Time Linear Equalizer）透過電阻與電容配置零點與極點，在特定頻段提供高頻增益峰化（Peaking）。增益過高會同步放大高頻雜訊或造成過度振鈴。",
+        real: "差動對下方並聯 RC 是實務上常見的 CTLE 實作架構之一，但並非唯一拓樸。"
       },
       cdr: {
-        name: "CDR（時脈資料回復）",
+        name: "時脈資料回復 (Clock and Data Recovery, CDR)",
         tag: "5-3 解鎖",
-        metaphor: "沒有指揮家（獨立時脈線），樂手靠聽前奏的節拍自己抓出速度，並把每一次落拍精準對在最清楚的瞬間。",
-        real: "鎖在眼圖正中央是理想目標；實務上 Bang-Bang CDR 是靠訊號邊緣的 Early/Late 判斷持續來回微調，並讓資料取樣點避開抖動（Jitter）最大的邊緣以降低 BER。"
+        metaphor: "沒有獨立時脈線時，接收端從資料轉換邊緣自己抓出節拍，把取樣點對準眼圖開口較大的區域。",
+        spec: "實務上 Bang-Bang CDR 透過資料邊緣的 Early/Late 相位偵測持續動態微調。最佳取樣點取決於抖動分布、ISI 與接收器特性，旨在取得最大時序裕度（Timing Margin）。",
+        real: "避開高抖動邊緣能顯著降低位元錯誤率（BER）。"
       },
       pam4: {
-        name: "ADC-based PAM4 SerDes",
+        name: "四階脈衝振幅調變 (PAM4 & ADC-based DSP)",
         tag: "5-4 解鎖",
-        metaphor: "原本一次只比「高/低」2 種手勢（NRZ），現在改成比 4 種高度（00/01/10/11），同時間傳兩倍資料，但因為手勢間距變超小，改用高速攝影機（ADC）拍下來交給電腦（DSP）算。",
-        real: "目前 112G / 224G 世代的主流架構之一（仍需搭配 RS-FEC 前向錯誤更正），眼圖會看到 3 個垂直疊加的小眼睛。"
-      }      ,
+        metaphor: "將原本 2 階（0/1）的訊號改為 4 階（00/01/10/11），相同符號率下可傳送兩倍位元數，但眼圖變成 3 個垂直疊加的小眼睛。",
+        spec: "PAM4（4-level Pulse Amplitude Modulation）每個符號承載 2 bits，相鄰電平間距縮小導致對訊噪比（SNR）與線性度要求大增。注意：PAM4 不等於必然使用 ADC+DSP，但 ADC-based DSP 是目前高速介面的主流架構之一。",
+        real: "在 112G/224G 等高速應用中，常以多通道時間交錯 ADC 搭配數位 DSP 等化與判決。"
+      },
       dfe: {
-        name: "DFE（決策回饋等化器）",
-        tag: "進階補充",
-        metaphor: "把「剛判完是 0 還是 1 的乾淨結果」乘上權重回扣，直接抵銷下一個 bit 的殘影。",
-        real: "關鍵優勢：CTLE 會連同高頻雜訊一起放大，而 DFE 因為是用判定後的乾淨數位結果回扣，不會放大雜訊！"
+        name: "決策回授等化器 (Decision Feedback Equalizer, DFE)",
+        tag: "專業補充",
+        metaphor: "利用已經判完的乾淨 0/1 結果乘上權重回扣，抵銷後續符號的後游標殘影。",
+        spec: "相較於線性等化器（如 CTLE），DFE 不會以相同方式直接放大輸入端高頻雜訊；但若先前符號判決錯誤，可能經由回授路徑造成錯誤傳播（Error Propagation）。",
+        real: "高損耗通道常將 CTLE 與 DFE 搭配使用，兼顧等化能力與雜訊表現。"
       },
       jitter_ber: {
-        name: "抖動 (Jitter) 與誤碼率 (BER)",
-        tag: "進階補充",
-        metaphor: "抖動是訊號邊緣左右晃動的程度（分隨機 RJ 與確定性 DJ）；BER 則是每傳 10¹² 或 10¹⁵ 個 bit 允許出錯幾次。",
-        real: "CDR 取樣點必須避開抖動最大的跳變邊緣、停在眼圖中央，才能把 BER 壓在系統規格（如 1e-12）以下。"
+        name: "抖動 (Jitter) 與位元錯誤率 (BER)",
+        tag: "專業補充",
+        metaphor: "抖動是訊號邊緣左右晃動的程度；BER 則是傳輸大量位元中出現錯誤的比例。",
+        spec: "抖動分為隨機抖動（Random Jitter, RJ，以統計分布描述）與確定性抖動（Deterministic Jitter, DJ，來自資料相依或週期干擾）。BER（Bit Error Rate）為錯誤位元數與總接收位元數之比值，屬量測結果或系統規格指標。",
+        real: "高速介面常透過 Bathtub Curve 外推至 1e-12 或 1e-15 BER 以驗證系統裕度。"
       },
       fec: {
-        name: "RS-FEC（前向錯誤更正）",
-        tag: "進階補充",
-        metaphor: "寄信時多附幾行「檢查碼」，就算路途中有幾個字糊掉讀錯，收件人也能靠數學自動把錯字救回來。",
-        real: "112G / 224G PAM4 訊噪比吃緊，類比＋DSP 硬解完後通常仍需仰賴 RS-FEC 才能達到極低誤碼率。"
+        name: "前向錯誤更正 (Forward Error Correction, FEC)",
+        tag: "專業補充",
+        metaphor: "傳輸時附加額外檢查碼，即使少數資料在通道受損，接收端也能自動偵測並更正錯誤。",
+        spec: "RS-FEC（Reed-Solomon FEC）是高速介面常見的 FEC 編碼之一，實際採用的編碼規格與更正能力依介面標準（如 IEEE 802.3 / OIF CEI）而定。",
+        real: "在 112G/224G PAM4 等訊噪比吃緊的系統中，FEC 是達成超低系統 BER 的關鍵環節。"
       }
     };
 
@@ -198,7 +208,7 @@
         termKey: "term",
         termLabel: "終端匹配字卡",
         check: {
-          q: "一句話直覺確認：為什麼高速 SerDes 傳輸線末端一定要接上與走線阻抗相同的 50Ω 終端電阻？",
+          q: "一句話直覺確認：為什麼高速 SerDes 傳輸線需要適當的終端匹配（Termination）？",
           opts: ["吸收高速訊號能量，避免撞到末端反射回來干擾後續資料", "增加傳輸線串聯阻抗，藉此把輸出端電壓振幅放大兩倍", "降低晶片靜態待機電流，避免長時間運作導致過熱損壞"],
           ans: 0
         }
@@ -239,7 +249,7 @@
         name: "RX CTLE 開眼圖",
         cardId: "ctle",
         xp: 200,
-        brief: "訊號剛進 RX 時眼圖幾乎全閉。調整 CTLE 並聯電容 Cs（高頻增益），把眼圖張開度拉到 75% ~ 95% 之間（注意：補過頭反而會過度振鈴扣分），調好後按「送電驗證」。",
+        brief: "訊號剛進 RX 時眼圖幾乎全閉。調整 CTLE 並聯電容 Cs（高頻增益），把眼圖開口程度拉到 75% ~ 95% 之間（注意：補過頭反而會過度振鈴扣分），調好後按「送電驗證」。",
         termKey: "ctle",
         termLabel: "CTLE 字卡",
         check: {
@@ -258,7 +268,7 @@
         termKey: "cdr",
         termLabel: "CDR 字卡",
         check: {
-          q: "一句話直覺確認：為什麼 CDR 必須把取樣點死死鎖在眼圖正中央，而不能偏左或偏右？",
+          q: "一句話直覺確認：為什麼 CDR 通常會將取樣點調整至眼圖開口與時序裕度較大的區域？",
           opts: ["正中央離 0/1 跳變邊緣最遠、上下空間最大，最不容易受雜訊與抖動影響而誤判", "因為正中央比較省電", "因為邊緣沒有電壓"],
           ans: 0
         }
@@ -324,6 +334,7 @@
     }
 
     let state = loadState();
+    let gmMode = localStorage.getItem("serdes_lab_gm") === "1";
     let animId = null;
 
     function loadState() {
@@ -350,6 +361,13 @@
     }
 
     function renderHud() {
+      const gmb = document.getElementById("btn-gm");
+      if (gmb) {
+        gmb.textContent = gmMode ? "GM: 開（全解鎖）" : "GM: 關";
+        gmb.className = gmMode
+          ? "px-2.5 py-1.5 rounded-md border border-amber-500 bg-amber-500/20 text-amber-500 font-sans font-bold transition cursor-pointer"
+          : "px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-sans font-semibold transition cursor-pointer";
+      }
       
       document.getElementById("hud-xp").textContent = state.xp;
       document.getElementById("hud-cards").textContent = state.cleared.length;
@@ -359,7 +377,7 @@
       const map = document.getElementById("world-map");
       map.innerHTML = "";
       STAGES.forEach((st) => {
-        const locked = st.id > state.unlocked;
+        const locked = gmMode ? false : (st.id > state.unlocked);
         const cleared = state.cleared.includes(st.id);
         const active = st.id === state.current;
 
@@ -414,11 +432,15 @@
       document.getElementById("dex-title").textContent = c.name;
       document.getElementById("dex-body").innerHTML = `
         <div class="p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
-          <div class="text-xs font-mono text-[var(--muted-foreground)] mb-1">ANALOGY / 白話比喻</div>
+          <div class="text-xs font-mono text-amber-500 font-bold mb-1">LAYER 1 · 直覺比喻 (ANALOGY)</div>
           <p class="leading-relaxed">${c.metaphor}</p>
         </div>
         <div class="p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
-          <div class="text-xs font-mono text-[var(--muted-foreground)] mb-1">IN SERDES / 跟高速晶片的關係</div>
+          <div class="text-xs font-mono text-sky-400 font-bold mb-1">LAYER 2 · 正式工程定義 (ENGINEERING SPEC)</div>
+          <p class="leading-relaxed font-mono text-xs sm:text-sm">${c.spec || ""}</p>
+        </div>
+        <div class="p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-xs font-mono text-emerald-500 font-bold mb-1">LAYER 3 · SerDes / IC 實務 (IN SERDES)</div>
           <p class="leading-relaxed">${c.real}</p>
         </div>
       `;
@@ -431,7 +453,7 @@
       document.getElementById("dex-title").textContent = `名詞圖解字卡收藏 (${state.cleared.length}/6 ＋ 3 張專業補充)`;
       document.getElementById("dex-body").innerHTML = STAGES.map((st) => {
         const c = CARDS[st.cardId];
-        const owned = state.cleared.includes(st.id);
+        const owned = gmMode || state.cleared.includes(st.id);
         return `
           <div class="p-3.5 rounded-lg border ${owned ? "border-[var(--border)] bg-[var(--background)]" : "border-dashed border-[var(--border)] opacity-50"}">
             <div class="flex items-center justify-between mb-1">
@@ -742,7 +764,7 @@
               <path d="M 60 140 Q 260 ${90 - ry - 25} 460 140" fill="none" stroke="#38BDF8" stroke-width="3"/>
               <path d="M 60 40 Q 260 ${90 + ry + 25} 460 40" fill="none" stroke="#38BDF8" stroke-width="3"/>
               <ellipse cx="260" cy="90" rx="100" ry="${ry}" fill="rgba(56,189,248,0.14)" stroke="#38BDF8" stroke-dasharray="4 3"/>
-              <text x="260" y="95" fill="#FFFFFF" font-size="14" font-weight="800" text-anchor="middle">眼圖張開度：${eyePct}%</text>
+              <text x="260" y="95" fill="#FFFFFF" font-size="14" font-weight="800" text-anchor="middle">眼圖開口程度：${eyePct}%</text>
               <text x="260" y="162" fill="#94A3B8" font-size="11" text-anchor="middle">CTLE 特徵：差動對下方並聯 Rs ∥ Cs（目標張開 75% ~ 95%）</text>
             </svg>
           </div>
@@ -770,7 +792,7 @@
             showConceptCheck(st);
           } else {
             loseHp();
-            m.textContent = `目前眼圖張開度 ${eyePct}%，試著微調 Cs 找到最佳高頻補償點！`;
+            m.textContent = `目前眼圖開口程度 ${eyePct}%，試著微調 Cs 找到最佳高頻補償點！`;
             m.className = "mt-2.5 text-xs text-rose-500 font-medium";
           }
         };
@@ -903,6 +925,16 @@
         document.getElementById("dex-modal").classList.add("hidden");
         document.getElementById("dex-modal").classList.remove("flex");
       }
+    };
+    document.getElementById("btn-gm").onclick = () => {
+      gmMode = !gmMode;
+      try { localStorage.setItem("serdes_lab_gm", gmMode ? "1" : "0"); } catch(e) {}
+      const b = document.getElementById("btn-gm");
+      b.textContent = gmMode ? "GM: 開（全解鎖）" : "GM: 關";
+      b.className = gmMode
+        ? "px-2.5 py-1.5 rounded-md border border-amber-500 bg-amber-500/20 text-amber-500 font-sans font-bold transition cursor-pointer"
+        : "px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-sans font-semibold transition cursor-pointer";
+      renderMap();
     };
     document.getElementById("btn-reset").onclick = () => {
       state = { unlocked: 0, cleared: [], current: 0, hp: 3, xp: 0, viewMode: state.viewMode };
