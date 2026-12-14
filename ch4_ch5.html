@@ -486,15 +486,6 @@
           }
         };
       });
-    } else {
-            loseHp();
-            btn.classList.add("border-rose-500", "bg-rose-500/10");
-            const m = document.getElementById("chk-msg");
-            m.textContent = "差一點，回頭看一眼上面波形或字卡再選一次。";
-            m.className = "mt-2.5 text-xs text-rose-500 font-medium";
-          }
-        };
-      });
     }
 
     function renderWorkbench(id) {
@@ -911,24 +902,6 @@
       if (e.target.id === "dex-modal") {
         document.getElementById("dex-modal").classList.add("hidden");
         document.getElementById("dex-modal").classList.remove("flex");
-      }      ,
-      dfe: {
-        name: "DFE（決策回饋等化器）",
-        tag: "進階補充",
-        metaphor: "把「剛判完是 0 還是 1 的乾淨結果」乘上權重回扣，直接抵銷下一個 bit 的殘影。",
-        real: "關鍵優勢：CTLE 會連同高頻雜訊一起放大，而 DFE 因為是用判定後的乾淨數位結果回扣，不會放大雜訊！"
-      },
-      jitter_ber: {
-        name: "抖動 (Jitter) 與誤碼率 (BER)",
-        tag: "進階補充",
-        metaphor: "抖動是訊號邊緣左右晃動的程度（分隨機 RJ 與確定性 DJ）；BER 則是每傳 10¹² 或 10¹⁵ 個 bit 允許出錯幾次。",
-        real: "CDR 取樣點必須避開抖動最大的跳變邊緣、停在眼圖中央，才能把 BER 壓在系統規格（如 1e-12）以下。"
-      },
-      fec: {
-        name: "RS-FEC（前向錯誤更正）",
-        tag: "進階補充",
-        metaphor: "寄信時多附幾行「檢查碼」，就算路途中有幾個字糊掉讀錯，收件人也能靠數學自動把錯字救回來。",
-        real: "112G / 224G PAM4 訊噪比吃緊，類比＋DSP 硬解完後通常仍需仰賴 RS-FEC 才能達到極低誤碼率。"
       }
     };
     document.getElementById("btn-reset").onclick = () => {
